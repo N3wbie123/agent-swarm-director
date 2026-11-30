@@ -34,7 +34,7 @@ import {
   type AsdVerifyInput,
   type AsdVerifyOutput,
 } from "../core/types.ts";
-import { executeDebate } from "./debate-handler.ts";
+import { DEBATE_SCHEMA_DEFINITION, executeDebate } from "./debate-handler.ts";
 import {
   MAX_AUTO_CROSS_SCOPE_PER_TASK,
   MAX_CROSS_SCOPE_CHAIN_DEPTH,
@@ -51,14 +51,20 @@ import {
   findOverlappingLightTargetFiles,
   formatTaskForOutput,
 } from "./plan-handler.ts";
-import { buildEscalationHint, executeVerify } from "./verify-handler.ts";
+import {
+  VERIFY_SCHEMA_DEFINITION,
+  buildEscalationHint,
+  executeVerify,
+} from "./verify-handler.ts";
 
 registerCoreInstallerHooks({ runAsdDoctor, syncAgentModelsIfNeeded });
 
 export {
+  DEBATE_SCHEMA_DEFINITION,
   MAX_AUTO_CROSS_SCOPE_PER_TASK,
   MAX_CROSS_SCOPE_CHAIN_DEPTH,
   PLAN_SCHEMA_DEFINITION,
+  VERIFY_SCHEMA_DEFINITION,
   appendCrossScopeSummaryToBoard,
   buildEscalationHint,
   detectRoleCategoryWarnings,

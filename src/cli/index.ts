@@ -983,18 +983,198 @@ export function runAsdMigrate(options?: {
 // Help Menu Display
 // ============================================================================
 
-export function printHelp(): void {
+export function getCommandHelp(command?: string): string | null {
+  switch ((command || "").trim().toLowerCase()) {
+    case "debate":
+      return `ASD Debate — Cross-model blind adversarial debate (v${ASD_VERSION})
+
+Usage:
+  asd debate --topic "<topic>" --proposal "<text>" [options]
+  asd debate --topic "<topic>" --proposal-file <path.md> [options]
+  asd debate --file <debate.json> [options]
+  asd debate schema
+
+Options:
+      --topic <text>             Debate topic / title (required unless in JSON payload)
+      --proposal <text>          Proposal text (required unless --proposal-file or JSON)
+      --proposal-file <path>     Read proposal text from a markdown/text file
+      --files <list>             Comma-separated context files: "path[:start-end],..."
+      --diff                     Embed 'git diff HEAD' into the debate prompt
+      --harnesses <list>         Comma-separated harnesses (claude-code,opencode,codex,antigravity,cursor)
+      --roles <list>             Comma-separated routing roles (planner,architect,worker,scout,critic)
+      --models <list>            Comma-separated explicit overrides ("harness:model,...")
+      --count <n>                Number of blind reviewers (1-5)
+      --task <id>                Planned task ID (alias --task-id); auto-injects non-REJECT acceptance
+      --session <id>             Target ASD session ID
+      --file <path>              Path to JSON payload file
+      --payload <json|->         Inline JSON payload or '-' to read from stdin
+      --json                     Output result as JSON
+
+JSON payload (--file / --payload):
+  {"topic":"...","proposal":"...","files":["src/a.ts:1-80"],"includeDiff":false,"harnesses":["claude-code","opencode"],"roles":["critic","architect"],"models":["opencode:model"],"count":3,"taskId":"T1.1"}
+  Run 'asd debate schema' for the full JSON Schema.`;
+
+    case "plan":
+      return `ASD Plan — Create, query, update, sync, or inspect .asd/PLAN.md (v${ASD_VERSION})
+
+Usage:
+  asd plan create --file <plan.json> [--title "<title>"] [--track <DIRECT|LIGHT|HEAVY>] [--force]
+  asd plan create --payload - < plan.json
+  asd plan update --file <plan.json> [--session <id>]
+  asd plan get [--session <id>] [--json]
+  asd plan sync_from_md [--session <id>]
+  asd plan schema
+
+Options:
+      --action <act>             create | get | update | sync_from_md | schema
+      --file <path>              Path to JSON payload file
+      --payload <json|->         Inline JSON payload or '-' to read from stdin
+      --tasks <json>             Inline JSON tasks array
+      --title <text>             Session goal/title memo
+      --track <track>            Default task track (DIRECT|LIGHT|HEAVY)
+      --from-markdown            Alias for 'sync_from_md'
+      --force                    Take foreground .asd/PLAN.md ownership
+      --session <id>             Target ASD session ID
+      --json                     Output result as JSON
+
+Run 'asd plan schema' for the full JSON Schema.`;
+
+    case "dispatch":
+      return `ASD Dispatch — Claim or spawn wave tasks (v${ASD_VERSION})
+
+Usage:
+  asd dispatch --turn <n> --mode <claim_only|parallel_spawn> [options]
+
+Options:
+      --turn <n>                 Target wave/turn number (1-based)
+      --task <ids>               Comma-separated task IDs to dispatch
+      --mode <mode>              claim_only (DIRECT/LIGHT) | parallel_spawn (HEAVY worktrees)
+      --transport <auto|acp|cli> Subagent transport (default: auto)
+      --async                    Detach parallel_spawn wave into a background worker
+      --harness <id>             Override harness selection
+      --session <id>             Target ASD session ID
+      --file <path>              Path to JSON payload file
+      --payload <json|->         Inline JSON payload or '-' to read from stdin
+      --json                     Output result as JSON`;
+
+    case "verify":
+      return `ASD Verify — Gate verification, boundary check, and commit/merge (v${ASD_VERSION})
+
+Usage:
+  asd verify --task <id> [--cmd "<verifyCmd>"] [--files "a.ts,b.ts"] [--summary "<text>"]
+  asd verify --file <verify.json>
+  asd verify schema
+
+Options:
+      --task <id>                Target task ID (alias --task-id)
+      --cmd <command>            Explicit verification command override (alias --verify-cmd)
+      --files <list>             Comma-separated changed files
+      --summary <text>           Completion summary
+      --session <id>             Target ASD session ID
+      --file <path>              Path to JSON payload file
+      --payload <json|->         Inline JSON payload or '-' to read from stdin
+      --json                     Output result as JSON
+
+JSON payload (--file / --payload):
+  {"taskId":"T1.1","verifyCmd":"npm test","doneClaim":{"summary":"...","changed_files":["src/a.ts"],"key_decisions":[],"risks":[]}}
+  Run 'asd verify schema' for the full JSON Schema.`;
+
+    case "handoff":
+      return `ASD Handoff — Generate cross-harness session handoff markdown (v${ASD_VERSION})
+
+Usage:
+  asd handoff [--output <path>] [--print|-p] [--session <id>] [--json]`;
+
+    case "status":
+      return `ASD Status — Display current progress board, telemetry, and warnings (v${ASD_VERSION})
+
+Usage:
+  asd status [--session <id>] [--project-root <dir>] [--json]`;
+
+    case "wait":
+      return `ASD Wait — Block until a detached 'asd dispatch --async' wave finishes (v${ASD_VERSION})
+
+Usage:
+  asd wait [--session <id>] [--timeout <ms>] [--json]`;
+
+    case "sync":
+      return `ASD Sync — Sync harness configs/skills globally and install 'asd' CLI shim (v${ASD_VERSION})
+
+Usage:
+  asd sync [--force] [--refresh-models] [--no-model-probe] [--no-path] [--home <dir>] [--json]`;
+
+    case "clean":
+      return `ASD Clean — Remove leftover worktrees and optionally restore stashed work (v${ASD_VERSION})
+
+Usage:
+  asd clean [--pop] [--all] [--purge-orphans] [--session <id>] [--json]`;
+
+    case "resume":
+      return `ASD Resume — Demote/resume an active ASD session in interactive CLI (v${ASD_VERSION})
+
+Usage:
+  asd resume [--session <id>] [--print|-p] [--json]`;
+
+    case "logs":
+      return `ASD Logs — Inspect latest or task-specific subagent prompt/output logs (v${ASD_VERSION})
+
+Usage:
+  asd logs [taskId] [--session <id>] [--json]`;
+
+    case "doctor":
+      return `ASD Doctor — Fast zero-token environment, harness, and policy check (v${ASD_VERSION})
+
+Usage:
+  asd doctor [--home <dir>] [--json]`;
+
+    case "ui":
+    case "dashboard":
+      return `ASD UI — Launch local web progress dashboard (v${ASD_VERSION})
+
+Usage:
+  asd ui [--port|-p <num>] [--json]`;
+
+    case "migrate":
+      return `ASD Migrate — Migrate legacy project core.db into global ~/.asd/state/core.db (v${ASD_VERSION})
+
+Usage:
+  asd migrate [--clean-legacy] [--json]`;
+
+    case "update":
+      return `ASD Update — Pull latest ASD release from GitHub and resync configs (v${ASD_VERSION})
+
+Usage:
+  asd update [--home <dir>] [--json]`;
+
+    case "uninstall":
+      return `ASD Uninstall — Surgically restore user harness configurations (v${ASD_VERSION})
+
+Usage:
+  asd uninstall [--home <dir>] [--json]`;
+
+    default:
+      return null;
+  }
+}
+
+export function printHelp(command?: string): void {
+  const subHelp = getCommandHelp(command);
+  if (subHelp) {
+    console.log(subHelp);
+    return;
+  }
   console.log(`ASD Multi-Agent Orchestration Harness (v${ASD_VERSION})
 
 Usage:
   asd <command> [options]
+  asd <command> --help                   Show command-specific options & payload examples
 
 Commands:
   plan [create|get|update|sync_from_md|schema] Create, query, sync, or inspect .asd/PLAN.md schema
   dispatch [--turn <n>] [--mode <m>] [--async] Dispatch wave tasks (ACP-first + CLI fallback)
   wait [--session <id>] [--timeout <ms>] Wait for a detached 'asd dispatch --async' wave
-  verify --task <id> [--summary <s>]     Verify task boundaries, run tests, and commit/merge
-  debate --topic <t> --proposal <p>      Run zero-timeout cross-model blind debate via CLI
+  verify [schema] --task <id> [--summary <s>]  Verify task boundaries, run tests, and commit/merge
+  debate [schema] --topic <t> --proposal <p>   Run zero-timeout cross-model blind debate via CLI
   sync [--force] [--refresh-models]      Sync ASD harnesses globally and install 'asd' CLI to PATH
   update                                 Pull latest ASD release from GitHub and sync configs
   status [--json]                        Display current session progress board, telemetry, and warnings
@@ -1009,12 +1189,16 @@ Commands:
   hook <pre-tool-use|stop>               Internal hook evaluator for harnesses
 
 Options:
-  -h, --help                         Show this help message
+  -h, --help                         Show this help message (or 'asd <command> --help')
   -v, --version                      Show ASD version
       --json                         Output result in JSON format
       --project-root <dir>           Target project root directory (default: cwd)
       --home <dir>                   Custom home directory path
       --harness <id>                 Target harness (claude-code|opencode|codex|antigravity|cursor)
+      --harnesses <list>             Comma-separated reviewer harnesses for 'asd debate'
+      --roles <list>                 Comma-separated routing roles for 'asd debate'
+      --models <list>                Comma-separated 'harness:model' overrides for 'asd debate'
+      --count <n>                    Number of blind reviewers for 'asd debate' (1-5)
       --session <id>                 Target session ID
       --task <id>                    Target task ID (or comma-separated IDs for dispatch)
       --turn <num>                   Target wave/turn number for dispatch
@@ -1135,7 +1319,8 @@ export async function main(
   const parsed = parseCliArgs(args);
 
   if (parsed.flags.help || parsed.command === "help") {
-    printHelp();
+    const helpTarget = parsed.command === "help" ? parsed.subcommand : parsed.command;
+    printHelp(helpTarget);
     return 0;
   }
 
@@ -1965,13 +2150,22 @@ export async function main(
       case "dispatch":
       case "verify":
       case "debate": {
-        if (
-          command === "plan" &&
-          (options.action === "schema" || subcommand === "schema")
-        ) {
-          const { PLAN_SCHEMA_DEFINITION } = await import("../orchestrator/index.ts");
-          console.log(JSON.stringify(PLAN_SCHEMA_DEFINITION, null, 2));
-          return 0;
+        if (options.action === "schema" || subcommand === "schema") {
+          if (command === "plan") {
+            const { PLAN_SCHEMA_DEFINITION } = await import("../orchestrator/index.ts");
+            console.log(JSON.stringify(PLAN_SCHEMA_DEFINITION, null, 2));
+            return 0;
+          }
+          if (command === "debate") {
+            const { DEBATE_SCHEMA_DEFINITION } = await import("../orchestrator/index.ts");
+            console.log(JSON.stringify(DEBATE_SCHEMA_DEFINITION, null, 2));
+            return 0;
+          }
+          if (command === "verify") {
+            const { VERIFY_SCHEMA_DEFINITION } = await import("../orchestrator/index.ts");
+            console.log(JSON.stringify(VERIFY_SCHEMA_DEFINITION, null, 2));
+            return 0;
+          }
         }
 
         const { AsdOrchestrator } = await import("../orchestrator/index.ts");

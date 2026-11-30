@@ -648,4 +648,67 @@ describe("CLI Parser, Hook Latency, Clean Safety, Handoff, Migrate & Update Chec
     assert.equal(retiredMcpRun.status, 1);
     assert.ok(retiredMcpRun.stderr.includes("Unknown command: mcp"));
   });
+
+  test("11. CLI provides subcommand help ('asd <cmd> --help' / 'asd help <cmd>') and 'debate'/'verify' schemas", () => {
+    const topHelp = child_process.spawnSync(
+      process.execPath,
+      ["--no-warnings", cliPath, "--help"],
+      { encoding: "utf8", windowsHide: true }
+    );
+    assert.equal(topHelp.status, 0, topHelp.stderr);
+    assert.ok(topHelp.stdout.includes("--harnesses <list>"));
+    assert.ok(topHelp.stdout.includes("--roles <list>"));
+    assert.ok(topHelp.stdout.includes("--models <list>"));
+    assert.ok(topHelp.stdout.includes("--count <n>"));
+    assert.ok(topHelp.stdout.includes("asd <command> --help"));
+
+    const debateHelp = child_process.spawnSync(
+      process.execPath,
+      ["--no-warnings", cliPath, "debate", "--help"],
+      { encoding: "utf8", windowsHide: true }
+    );
+    assert.equal(debateHelp.status, 0, debateHelp.stderr);
+    assert.ok(debateHelp.stdout.includes("ASD Debate"));
+    assert.ok(debateHelp.stdout.includes("--harnesses <list>"));
+    assert.ok(debateHelp.stdout.includes("asd debate schema"));
+
+    const helpDebate = child_process.spawnSync(
+      process.execPath,
+      ["--no-warnings", cliPath, "help", "debate"],
+      { encoding: "utf8", windowsHide: true }
+    );
+    assert.equal(helpDebate.status, 0, helpDebate.stderr);
+    assert.equal(helpDebate.stdout, debateHelp.stdout);
+
+    const debateSchemaRun = child_process.spawnSync(
+      process.execPath,
+      ["--no-warnings", cliPath, "debate", "schema"],
+      { encoding: "utf8", windowsHide: true }
+    );
+    assert.equal(debateSchemaRun.status, 0, debateSchemaRun.stderr);
+    const debateSchema = JSON.parse(debateSchemaRun.stdout) as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    assert.deepEqual(debateSchema.required, ["topic", "proposal"]);
+    assert.ok("harnesses" in debateSchema.properties);
+    assert.ok("roles" in debateSchema.properties);
+    assert.ok("models" in debateSchema.properties);
+    assert.ok("count" in debateSchema.properties);
+    assert.ok("taskId" in debateSchema.properties);
+
+    const verifySchemaRun = child_process.spawnSync(
+      process.execPath,
+      ["--no-warnings", cliPath, "verify", "schema"],
+      { encoding: "utf8", windowsHide: true }
+    );
+    assert.equal(verifySchemaRun.status, 0, verifySchemaRun.stderr);
+    const verifySchema = JSON.parse(verifySchemaRun.stdout) as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    assert.deepEqual(verifySchema.required, ["taskId"]);
+    assert.ok("doneClaim" in verifySchema.properties);
+    assert.ok("verifyCmd" in verifySchema.properties);
+  });
 });

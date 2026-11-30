@@ -38,6 +38,60 @@ import {
 import type { OrchestratorContext } from "./index.ts";
 
 // ============================================================================
+// Canonical Verify Schema (for `asd verify schema`)
+// ============================================================================
+
+export const VERIFY_SCHEMA_DEFINITION = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  title: "ASD Verify Payload",
+  description:
+    "Canonical JSON payload accepted by `asd verify --file <verify.json>` or `--payload -`.",
+  type: "object",
+  properties: {
+    taskId: {
+      type: "string",
+      description: "Target task ID to verify (or pass via `--task <id>`).",
+    },
+    sessionId: {
+      type: "string",
+      description: "Optional ASD session ID (defaults to active foreground session).",
+    },
+    verifyCmd: {
+      type: "string",
+      description: "Optional verification command override (or pass via `--cmd`).",
+    },
+    doneClaim: {
+      type: "object",
+      required: ["summary", "changed_files", "key_decisions", "risks"],
+      properties: {
+        summary: { type: "string", description: "Concise summary of completed work." },
+        changed_files: {
+          type: "array",
+          items: { type: "string" },
+          description: "Workspace-relative paths created or modified.",
+        },
+        key_decisions: { type: "array", items: { type: "string" } },
+        risks: { type: "array", items: { type: "string" } },
+        cross_scope_requests: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["target_file", "reason", "suggested_change"],
+            properties: {
+              target_file: { type: "string" },
+              caller_files: { type: "array", items: { type: "string" } },
+              reason: { type: "string" },
+              suggested_change: { type: "string" },
+            },
+          },
+        },
+      },
+    },
+  },
+  required: ["taskId"],
+} as const;
+
+// ============================================================================
 // 3-Strike Verification Failure Escalation Hints
 // ============================================================================
 

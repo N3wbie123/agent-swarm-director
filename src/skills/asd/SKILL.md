@@ -3,7 +3,7 @@ name: asd
 description: ASD v2.7.0 universal autonomous workflow orchestrator supporting DIRECT, LIGHT, and HEAVY tracks across 5 harnesses.
 ---
 
-> **Protected `.asd/` Directory & Official CLI-Only Rule**: NEVER directly create, edit, or overwrite files inside `.asd/` (enforced by `PreToolUse` hook). ALWAYS use official `asd` CLI commands (`asd plan|dispatch|verify|debate|handoff|status|clean`), and **IMMEDIATELY HALT** if no official CLI command exists.
+> **Protected `.asd/` Directory & Official CLI-Only Rule**: NEVER directly create, edit, or overwrite files inside `.asd/` (enforced by `PreToolUse` hook). ALWAYS use official `asd` CLI commands (`asd plan|dispatch|verify|debate|handoff|status|clean`), and **IMMEDIATELY HALT** if no official CLI command exists. For CLI flags or JSON payload schemas, use `asd <command> --help` or `asd <plan|debate|verify> schema` — NEVER read ASD's internal plugin/`.ts` source files.
 
 **Response Language Policy**: Respond in the user's language while preserving exact CLI commands, flags, file paths, task IDs, and JSON keys.
 

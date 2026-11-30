@@ -8,8 +8,86 @@ import { resolveAsdPaths } from "../core/config.ts";
 import { runDebateBroker } from "../core/debate.ts";
 import { getForegroundSessionId } from "../core/render.ts";
 import { linkHarnessSessionToAsdSession } from "../core/session-tracker.ts";
-import type { AsdDebateInput, AsdDebateOutput } from "../core/types.ts";
+import {
+  AGENT_ROLES,
+  type AsdDebateInput,
+  type AsdDebateOutput,
+} from "../core/types.ts";
 import type { OrchestratorContext } from "./index.ts";
+
+// ============================================================================
+// Canonical Debate Schema (for `asd debate schema`)
+// ============================================================================
+
+export const DEBATE_SCHEMA_DEFINITION = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  title: "ASD Debate Payload",
+  description:
+    "Canonical JSON payload accepted by `asd debate --file <debate.json>` or `--payload -`.",
+  type: "object",
+  properties: {
+    topic: {
+      type: "string",
+      description: "Required debate topic / title (or pass via `--topic`).",
+    },
+    proposal: {
+      type: "string",
+      description:
+        "Required proposal text to critique (or pass via `--proposal` / `--proposal-file <path>`).",
+    },
+    files: {
+      type: "array",
+      items: { type: "string" },
+      description: "Optional context file slices in `path` or `path:start-end` form (or `--files`).",
+    },
+    includeDiff: {
+      type: "boolean",
+      description: "Embed `git diff HEAD` into the debate prompt (equivalent to `--diff`).",
+    },
+    harnesses: {
+      type: "array",
+      items: {
+        type: "string",
+        enum: ["claude-code", "opencode", "codex", "antigravity", "cursor"],
+      },
+      description: "Explicit reviewer harnesses (or `--harnesses h1,h2`).",
+    },
+    roles: {
+      type: "array",
+      items: {
+        type: "string",
+        enum: [...AGENT_ROLES],
+      },
+      description: "Role-based reviewer slots from routing.jsonc (or `--roles critic,architect`).",
+    },
+    models: {
+      type: "array",
+      items: { type: "string" },
+      description: "Explicit `harness:model` reviewer overrides (or `--models h1:m1,h2:m2`).",
+    },
+    count: {
+      type: "integer",
+      minimum: 1,
+      maximum: 5,
+      description: "Number of blind reviewers to spawn (or `--count <N>`).",
+    },
+    taskId: {
+      type: "string",
+      description:
+        "Optional planned task ID (or `--task <id>`); auto-injects non-REJECT decisions/constraints into `tasks.acceptance` and `.asd/PLAN.md`.",
+    },
+    sessionId: {
+      type: "string",
+      description: "Optional ASD session ID (defaults to active foreground session).",
+    },
+    harness: {
+      type: "string",
+      enum: ["claude-code", "opencode", "codex", "antigravity", "cursor"],
+      description: "Optional single-harness constraint hint.",
+    },
+  },
+  required: ["topic", "proposal"],
+} as const;
 
 export async function executeDebate(
   ctx: OrchestratorContext,

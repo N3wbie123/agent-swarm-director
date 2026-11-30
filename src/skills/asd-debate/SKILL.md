@@ -3,7 +3,7 @@ name: asd-debate
 description: ASD v2.7.0 adversarial debate workflow supporting internal LIGHT critique and cross-harness HEAVY blind debate with binding synthesis.
 ---
 
-> **Protected `.asd/` Directory & Official CLI-Only Rule**: NEVER directly edit or create files inside `.asd/` (protected by `PreToolUse` hook); ALWAYS use official `asd` CLI commands, and **IMMEDIATELY HALT** if no official CLI command exists.
+> **Protected `.asd/` Directory & Official CLI-Only Rule**: NEVER directly edit or create files inside `.asd/` (protected by `PreToolUse` hook); ALWAYS use official `asd` CLI commands, and **IMMEDIATELY HALT** if no official CLI command exists. For CLI flags or JSON payload schemas, use `asd debate --help` or `asd debate schema` — NEVER read ASD's internal plugin/`.ts` source files.
 > **Response Language Policy**: Respond in the user's language while preserving exact CLI commands, flags, file paths, task IDs, and JSON keys.
 
 ## 1. Debate Modes (`/asd`)
@@ -51,11 +51,16 @@ Require this exact structured JSON verdict:
 }
 ```
 
-**`HEAVY` Mode** — Run `asd debate` CLI with `--files "path[:start-end],..."` and/or `--diff`, plus `--file <debate.json>` or `--topic "<topic>" --proposal-file proposal.md` for cross-platform safety. When debating a planned task, pass `--task <taskId>` (alias `--task-id <taskId>`) to auto-inject non-`REJECT` constraints/decisions into `tasks.acceptance` and `.asd/PLAN.md`:
+**`HEAVY` Mode** — Run `asd debate` CLI with `--files "path[:start-end],..."` and/or `--diff`, plus `--file <debate.json>` (or `--payload -`) or `--topic "<topic>" --proposal-file proposal.md` for cross-platform safety. When debating a planned task, pass `--task <taskId>` (alias `--task-id <taskId>`) to auto-inject non-`REJECT` constraints/decisions into `tasks.acceptance` and `.asd/PLAN.md`:
 ```bash
 asd debate --file <debate.json> --files "path[:start-end],..." --diff --harnesses "<h1,h2>" --count 3 --task <taskId>
 asd debate --topic "<topic>" --proposal-file proposal.md --files "path[:start-end],..." --roles "critic,architect,planner" [--task <taskId>]
 ```
+`--file <debate.json>` / `--payload -` JSON keys (`asd debate schema` / `asd debate --help` for full details):
+```json
+{"topic":"<topic>","proposal":"<proposal>","files":["path[:start-end]"],"includeDiff":false,"harnesses":["claude-code","opencode"],"roles":["critic","architect"],"models":["opencode:model"],"count":3,"taskId":"T1.1"}
+```
+Required keys: `topic`, `proposal` (unless supplied via `--topic` / `--proposal` / `--proposal-file`). All other keys are optional.
 
 ### Step 3 — Apply Verdict
 - **`APPROVE`**: Proceed with implementation and render `progressBoard`.

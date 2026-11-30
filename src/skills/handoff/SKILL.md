@@ -7,7 +7,7 @@ description: ASD v2.7.0 canonical session handoff skill (`/handoff`, `/asd-hando
 
 ## Protected `.asd/` Directory & Official CLI-Only Rule
 
-> NEVER directly edit or create files inside `.asd/` (protected by `PreToolUse` hook). ALWAYS use official `asd` CLI commands, and **IMMEDIATELY HALT** if no official CLI command exists.
+> NEVER directly edit or create files inside `.asd/` (protected by `PreToolUse` hook). ALWAYS use official `asd` CLI commands, and **IMMEDIATELY HALT** if no official CLI command exists. For CLI flags or JSON payload schemas, use `asd <command> --help` or `asd <plan|debate|verify> schema` — NEVER read ASD's internal plugin/`.ts` source files.
 
 **Response Language Policy:** Respond in the user's language while preserving exact CLI commands, flags, file paths, task IDs, and JSON keys.
 

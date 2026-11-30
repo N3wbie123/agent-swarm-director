@@ -6,7 +6,7 @@ description: Execution & resume workflow for ASD v2.7.0 across 3-track DIRECT/LI
 # ASD v2.7.0 — Execution & Resume Workflow (`/asd-run`)
 
 > [!IMPORTANT]
-> **Protected `.asd/` Directory & Official CLI-Only Rule**: NEVER directly create, edit, or overwrite any file inside `.asd/` (protected by `PreToolUse` hook). ALWAYS use official `asd` CLI commands (`asd plan`, `asd dispatch`, `asd verify`, `asd debate`, `asd handoff`, `asd status`, `asd clean`); if no official CLI command exists, **IMMEDIATELY HALT** and explain why.
+> **Protected `.asd/` Directory & Official CLI-Only Rule**: NEVER directly create, edit, or overwrite any file inside `.asd/` (protected by `PreToolUse` hook). ALWAYS use official `asd` CLI commands (`asd plan`, `asd dispatch`, `asd verify`, `asd debate`, `asd handoff`, `asd status`, `asd clean`); if no official CLI command exists, **IMMEDIATELY HALT** and explain why. For CLI flags or JSON payload schemas, use `asd <command> --help` or `asd <plan|debate|verify> schema` — NEVER read ASD's internal plugin/`.ts` source files.
 
 > **Response Language Policy**: Respond and summarize `progressBoard` or tool output in the user's language, while preserving exact CLI commands, flags, file paths, task IDs, and JSON keys.
 
@@ -67,7 +67,7 @@ description: Execution & resume workflow for ASD v2.7.0 across 3-track DIRECT/LI
   <!-- @end -->
 
 ### Step 4: Gate Verification, Cross-Scope & 3-Strike Escalation
-1. Run `asd verify --task <T-ID> --cmd "<verifyCmd>"` (or `--file <verify.json>`).
+1. Run `asd verify --task <T-ID> --cmd "<verifyCmd>"` (or `--file <verify.json>` with `{"taskId":"T1.1","verifyCmd":"...","doneClaim":{"summary":"...","changed_files":["..."],"key_decisions":[],"risks":[]}}`; see `asd verify --help` / `asd verify schema`).
 2. Handle cross-scope outputs:
    - `autoCreatedTasks`: max 2 auto-accepted `[Cross-Scope ...]` tasks scheduled for the next turn; display on `progressBoard` and run in the next wave.
    - `deferredCrossScopeRequests`: requests exceeding quota, targeting protected paths, or exceeding depth (with `deferReason`); surface to the user for review.
