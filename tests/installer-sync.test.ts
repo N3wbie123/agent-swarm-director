@@ -228,7 +228,7 @@ describe("Installer & Sync Engine", () => {
     test("Antigravity targets exist and contain config/agents (with normalized models & subagent flags), skills, config/hooks.json, and MCP config", () => {
       const geminiDir = path.join(tmpHome, ".gemini");
 
-      // 5 agents in ~/.gemini/config/agents/ (and legacy ~/.gemini/agents/ must not exist)
+      // 6 agents in ~/.gemini/config/agents/ (and legacy ~/.gemini/agents/ must not exist)
       assert.equal(fs.existsSync(path.join(geminiDir, "agents")), false);
       for (const role of AGENT_ROLES) {
         const agentFile = path.join(geminiDir, "config", "agents", `asd-${role}.md`);
@@ -238,7 +238,7 @@ describe("Installer & Sync Engine", () => {
         assert.ok(content.includes("subagent: true"), `${role} must have subagent: true`);
         if (role === "scout") {
           assert.ok(content.includes("model: flash_lite"), "scout must use normalized model: flash_lite");
-        } else if (role === "architect" || role === "critic") {
+        } else if (role === "planner" || role === "critic") {
           assert.ok(content.includes("model: pro"), `${role} must use normalized model: pro`);
         } else {
           assert.ok(content.includes("model: flash"), `${role} must use normalized model: flash`);
@@ -1133,8 +1133,8 @@ describe("T1.3: Subagent tools frontmatter, quoted hooks, OpenCode plugin, and r
 
     const rosterMd = generateAllAgentsMarkdown();
     assert.ok(
-      rosterMd.includes("defines the 5 standard specialist agent roles"),
-      "AGENTS.md header must state 5 standard specialist agent roles"
+      rosterMd.includes("defines the 6 standard specialist agent roles"),
+      "AGENTS.md header must state 6 standard specialist agent roles"
     );
     assert.equal(rosterMd.includes("10 standard specialist agent roles"), false);
   });
@@ -1339,10 +1339,9 @@ describe("Model Discovery Integration on Bootstrap & asd sync", () => {
       assert.equal(routing.agents.critic.model, "gpt-5.6-terra");
       // OpenCode preset 'z-ai/glm-5.3-flash' & 'deepseek-ai/deepseek-v4.1-flash' matched provider-prefixed models
       assert.equal(routing.agents.worker.model, "nvidia/z-ai/glm-5.3-flash");
-      assert.equal(routing.categories.research.model, "nvidia/deepseek-ai/deepseek-v4.1-flash");
+      assert.equal(routing.agents.researcher.model, "nvidia/deepseek-ai/deepseek-v4.1-flash");
       // Offline Claude Code preserved latest 5.5 mainstream static preset without error
-      assert.equal(routing.agents.planner.model, "claude-sonnet-5-5");
-      assert.equal(routing.agents.architect.model, "claude-opus-5-5");
+      assert.equal(routing.agents.planner.model, "claude-opus-5-5");
       // Native Antigravity lightSubagents tiers remained untouched
       assert.equal(routing.lightSubagents.antigravity.scout.model, "flash_lite");
     } finally {
@@ -1383,7 +1382,6 @@ describe("Model Discovery Integration on Bootstrap & asd sync", () => {
             fallbacks: [],
           },
         },
-        categories: {},
       };
       const initialContent = JSON.stringify(userRouting, null, 2);
       fs.writeFileSync(routingPath, initialContent, "utf8");
@@ -1658,13 +1656,13 @@ describe("T3.1: Facade Split, Harness-Conditional Skills, Dynamic routing.jsonc 
           scout: { model: "flash" },
           worker: { model: "pro" },
           planner: { model: "pro" },
-          architect: { model: "flash" },
+          designer: { model: "flash" },
+          researcher: { model: "flash" },
           critic: { model: "flash_lite" },
           defaultModel: "flash",
         },
       },
       agents: {},
-      categories: {},
     } as unknown as RoutingConfig;
 
     const agAsd = getSkillTemplate("asd", {
@@ -1674,7 +1672,7 @@ describe("T3.1: Facade Split, Harness-Conditional Skills, Dynamic routing.jsonc 
     assert.ok(agAsd.includes('Model="flash"'));
     assert.ok(
       agAsd.includes(
-        "`scout=flash`, `worker=pro`, `planner=pro`, `architect=flash`, `critic=flash_lite`"
+        "`scout=flash`, `worker=pro`, `planner=pro`, `designer=flash`, `researcher=flash`, `critic=flash_lite`"
       )
     );
 
@@ -1683,7 +1681,7 @@ describe("T3.1: Facade Split, Harness-Conditional Skills, Dynamic routing.jsonc 
       routingConfig: customRouting,
     });
     assert.ok(agDebate.includes('TypeName="asd-critic", Model="flash_lite"'));
-    assert.ok(agDebate.includes('TypeName="asd-architect", Model="flash"'));
+    assert.ok(agDebate.includes('TypeName="asd-planner", Model="pro"'));
 
     // End-to-end syncHarnessConfigs propagates routing.jsonc models into synced skill files
     const dynHome = createTempDir("asd-t31-dyn-home-");
@@ -1762,11 +1760,6 @@ describe("T3.1: Facade Split, Harness-Conditional Skills, Dynamic routing.jsonc 
         assert.ok(
           fallbackMd.includes("verified with automated tests"),
           "Fallback 'worker' should retain automated-test verification bullet"
-        );
-      } else if (role === "architect") {
-        assert.ok(
-          fallbackMd.includes("only when modifying code"),
-          "Fallback 'architect' should make automated tests conditional on code modifications"
         );
       }
     }
@@ -2091,7 +2084,6 @@ describe("OpenCode V1/V2 Profile-Aware Sync, Uninstall Safety, Doctor Drift & Sk
         },
       },
       agents: {},
-      categories: {},
     } as unknown as RoutingConfig;
 
     const runV2 = getSkillTemplate("asd-run", {

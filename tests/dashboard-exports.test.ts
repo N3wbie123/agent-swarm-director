@@ -58,8 +58,6 @@ test("T2.1: collectDashboardSnapshot populates worktreeStatuses without throwing
         title: "Worktree Task",
         track: "HEAVY",
         role: "worker",
-        category: "general",
-        difficulty: "medium",
         targetFiles: ["worktree-file.txt"],
       },
     ]);

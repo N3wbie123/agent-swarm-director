@@ -2,9 +2,9 @@
  * ASD v2.7.0 Model Router & Diversity Engine (src/core/router.ts).
  *
  * Implements:
- * 1. 4-tier route resolution (Explicit Pin -> Specialist Role -> Domain Category -> Difficulty Tier).
+ * 1. 2-tier route resolution (Explicit Pin -> Role Route -> worker fallback).
  * 2. @ag Headless Spawn Asymmetry Fallback for subagents.
- * 3. 3-attempt task escalation (Attempt 1 -> Attempt 2 rollback retry -> Attempt 3 escalated to architect -> fail).
+ * 3. 3-attempt task escalation (Attempt 1 -> Attempt 2 rollback retry -> Attempt 3 escalated to planner -> fail).
  * 4. Cross-model diverse reviewer selection with `[DIVERSITY_DEGRADED: single_model_family]` warning.
  *
  * Invariants:
@@ -19,8 +19,6 @@ import { loadRoutingConfig } from "./config.ts";
 import { ASD_VERSION } from "./types.ts";
 import type {
   AgentRole,
-  DifficultyTier,
-  DomainCategory,
   HarnessId,
   LightSubagentsConfig,
   RouteEntry,
@@ -35,38 +33,10 @@ import type {
 export const DIVERSITY_DEGRADED_TAG =
   "[DIVERSITY_DEGRADED: single_model_family]" as const;
 
-export const SPECIALIST_ROLES: readonly AgentRole[] = [
-  "planner",
-  "architect",
-  "scout",
-  "critic",
-] as const;
-
-export function normalizeAgentRole(role?: string | null): AgentRole | undefined {
-  if (!role) return undefined;
-  const r = role.toLowerCase().trim();
-  if (r === "planner" || r === "director" || r === "analyst") return "planner";
-  if (r === "architect" || r === "arbiter") return "architect";
-  if (r === "worker" || r === "builder") return "worker";
-  if (r === "scout" || r === "verifier") return "scout";
-  if (r === "critic") return "critic";
-  return undefined;
-}
-
-export function normalizeDifficultyTier(diff?: string | null): DifficultyTier {
-  if (!diff) return "medium";
-  const d = diff.toLowerCase().trim();
-  if (d === "low" || d === "trivial") return "low";
-  if (d === "high" || d === "critical") return "high";
-  return "medium";
-}
-
-export const REGISTERED_DOMAIN_CATEGORIES: readonly DomainCategory[] = [
-  "visual-ui",
-  "design",
-  "research",
-  "writing",
-] as const;
+// normalizeAgentRole lives in types.ts (single source of truth for
+// legacy/category alias folding); re-exported here for compatibility.
+export { normalizeAgentRole } from "./types.ts";
+import { normalizeAgentRole } from "./types.ts";
 
 export const CLI_HARNESSES: readonly HarnessId[] = [
   "claude-code",
@@ -89,8 +59,6 @@ export type ModelFamily =
 
 export interface RouteRequest {
   role?: AgentRole | string;
-  category?: DomainCategory | string;
-  difficulty?: DifficultyTier | string;
   harness?: HarnessId | string;
   model?: string;
   isSubagentSpawn?: boolean;
@@ -115,15 +83,13 @@ export interface ResolvedRoute {
     modelFamily: string;
     thinkingEffort?: string;
   }>;
-  tier: 1 | 2 | 3 | 4;
+  tier: 1 | 2;
   fallbackApplied?: boolean;
 }
 
 export interface TaskRouteTarget {
   taskId?: string;
   role?: AgentRole | string;
-  category?: DomainCategory | string;
-  difficulty?: DifficultyTier | string;
   assignedHarness?: HarnessId | string | null;
   assignedModel?: string | null;
   assigned_harness?: string | null;
@@ -206,9 +172,10 @@ export const DEFAULT_LIGHT_SUBAGENTS: LightSubagentsConfig = {
   antigravity: {
     scout: { model: "flash_lite", fallbacks: ["flash"] },
     worker: { model: "flash", fallbacks: ["flash_lite", "pro"] },
-    planner: { model: "flash", fallbacks: ["pro"] },
-    architect: { model: "pro", fallbacks: ["flash"] },
+    planner: { model: "pro", fallbacks: ["flash"] },
     critic: { model: "pro", fallbacks: ["flash"] },
+    designer: { model: "flash", fallbacks: ["pro"] },
+    researcher: { model: "flash_lite", fallbacks: ["flash"] },
     defaultModel: "flash",
     fallbacks: ["flash_lite"],
   },
@@ -216,8 +183,9 @@ export const DEFAULT_LIGHT_SUBAGENTS: LightSubagentsConfig = {
     scout: { model: "haiku", fallbacks: ["sonnet"] },
     worker: { model: "sonnet", fallbacks: ["haiku", "opus"] },
     planner: { model: "sonnet", fallbacks: ["opus"] },
-    architect: { model: "opus", fallbacks: ["sonnet"] },
     critic: { model: "opus", fallbacks: ["sonnet"] },
+    designer: { model: "sonnet", fallbacks: ["haiku"] },
+    researcher: { model: "haiku", fallbacks: ["sonnet"] },
     defaultModel: "sonnet",
     fallbacks: ["haiku"],
   },
@@ -225,8 +193,9 @@ export const DEFAULT_LIGHT_SUBAGENTS: LightSubagentsConfig = {
     scout: "z-ai/glm-5.3-flash",
     worker: "z-ai/glm-5.3-flash",
     planner: "z-ai/glm-5.3-flash",
-    architect: "z-ai/glm-5.3-flash",
     critic: "z-ai/glm-5.3-flash",
+    designer: "z-ai/glm-5.3-flash",
+    researcher: "z-ai/glm-5.3-flash",
     defaultModel: "z-ai/glm-5.3-flash",
   },
   codex: {
@@ -295,8 +264,8 @@ function normalizeLightModelForHarness(
     const normalized = normalizeAntigravityModel(trimmed);
     if (normalized === "inherit") {
       if (isFallback) return undefined;
-      if (canonicalRole === "scout") return "flash_lite";
-      if (canonicalRole === "architect" || canonicalRole === "critic") {
+      if (canonicalRole === "scout" || canonicalRole === "researcher") return "flash_lite";
+      if (canonicalRole === "planner" || canonicalRole === "critic") {
         return "pro";
       }
       return "flash";
@@ -327,7 +296,6 @@ export function resolveLightSubagentRoute(
   if (!canonicalRole) {
     if (
       strippedRole === "explore" ||
-      strippedRole === "research" ||
       strippedRole === "librarian" ||
       strippedRole === "multimodal-looker"
     ) {
@@ -338,7 +306,11 @@ export function resolveLightSubagentRoute(
       strippedRole === "metis" ||
       strippedRole === "prometheus"
     ) {
-      canonicalRole = "architect";
+      canonicalRole = "planner";
+    } else if (strippedRole === "visual-ui" || strippedRole === "design") {
+      canonicalRole = "designer";
+    } else if (strippedRole === "research" || strippedRole === "writing") {
+      canonicalRole = "researcher";
     } else if (strippedRole) {
       canonicalRole = "worker";
     }
@@ -670,18 +642,16 @@ export function inferModelFamily(model: string, harness?: HarnessId): string {
 }
 
 // ============================================================================
-// Core: 4-Tier Route Resolution + @ag Headless Fallback
+// Core: 2-Tier Route Resolution + @ag Headless Fallback
 // ============================================================================
 
 /**
- * Resolve the optimal execution route according to ASD v2.2 4-tier model rules:
+ * Resolve the optimal execution route according to the 2-tier model rules:
  * - Tier 1: Explicit pin override (`request.harness`, `request.model`).
- * - Tier 2: Specialist role match (`director`, `planner`, `analyst`, `critic`,
- *           `arbiter`, `architect`, `scout`, `verifier` -> `routingConfig.agents[role]`).
- * - Tier 3: `builder` or `worker` + registered domain category (`visual-ui`, `design`,
- *           `research`, `writing` -> `routingConfig.categories[category]`).
- * - Tier 4: `builder` or `worker` + `general` (or unknown category) -> difficulty tier
- *           (`routingConfig.categories[difficulty]`: `trivial`..`critical`, default: `medium`).
+ * - Tier 2: Role match (`routingConfig.agents[role]`), falling back to
+ *           `agents.worker` when the role is unknown or unrouted.
+ *           Legacy role names and legacy category names are aliased onto
+ *           canonical roles by `normalizeAgentRole`.
  *
  * If `request.isSubagentSpawn` is true and selected harness is `"antigravity"`:
  * checks `runtimeCapabilities.antigravityHeadlessSupported` (and whether `mainHarness === "antigravity"`
@@ -692,15 +662,8 @@ function getEffectiveAgents(cfg: RoutingConfig): Record<AgentRole, RouteEntry> {
   return (cfg.agents ?? cfg.heavyRouting?.agents ?? {}) as Record<AgentRole, RouteEntry>;
 }
 
-function getEffectiveCategories(cfg: RoutingConfig): Record<string, RouteEntry> {
-  return (cfg.categories ?? cfg.heavyRouting?.categories ?? {}) as Record<string, RouteEntry>;
-}
-
 function allConfigEntries(cfg: RoutingConfig): RouteEntry[] {
-  return [
-    ...Object.values(getEffectiveAgents(cfg)),
-    ...Object.values(getEffectiveCategories(cfg)),
-  ];
+  return Object.values(getEffectiveAgents(cfg));
 }
 
 function inferHarnessFromFamily(family: string): HarnessId {
@@ -802,7 +765,7 @@ export function resolveRoute(
     }
   } else {
     // ------------------------------------------------------------------------
-    // Tiers 2, 3, 4: Normal hierarchical resolution
+    // Tier 2: Role-based resolution (explicit pin handled above)
     // ------------------------------------------------------------------------
     resolved = resolveBaseRoute(request, cfg);
   }
@@ -860,13 +823,13 @@ export function resolveRoute(
           fallbackApplied: true,
         };
       } else {
-        const defaultCli = cfg.categories["medium"] ?? cfg.agents.worker;
-        if (defaultCli && defaultCli.harness !== "antigravity") {
+        const defaultWorker = cfg.agents.worker;
+        if (defaultWorker && defaultWorker.harness !== "antigravity") {
           resolved = {
-            harness: defaultCli.harness,
-            model: defaultCli.model,
-            modelFamily: defaultCli.modelFamily,
-            fallbacks: defaultCli.fallbacks.filter(
+            harness: defaultWorker.harness,
+            model: defaultWorker.model,
+            modelFamily: defaultWorker.modelFamily,
+            fallbacks: defaultWorker.fallbacks.filter(
               (fb) => fb.harness !== "antigravity"
             ),
             tier: resolved.tier,
@@ -881,7 +844,7 @@ export function resolveRoute(
 }
 
 /**
- * Internal helper: resolves Tiers 2, 3, and 4.
+ * Internal helper: resolves Tier 2 (and the implicit tier-2 worker fallback).
  */
 function resolveBaseRoute(
   request: RouteRequest,
@@ -889,71 +852,32 @@ function resolveBaseRoute(
 ): ResolvedRoute {
   const role = normalizeAgentRole(request.role);
   const agentsMap = getEffectiveAgents(cfg);
-  const categoriesMap = getEffectiveCategories(cfg);
 
-  // Tier 2: Specialist role match (planner, architect, scout, critic)
-  if (role && SPECIALIST_ROLES.includes(role)) {
-    const agentEntry =
-      (request.role ? (agentsMap as Record<string, RouteEntry | undefined>)[request.role] : undefined) ??
-      agentsMap[role];
-    if (agentEntry) {
-      return {
-        harness: agentEntry.harness,
-        model: agentEntry.model,
-        modelFamily: agentEntry.modelFamily,
-        fallbacks: [...agentEntry.fallbacks],
-        tier: 2,
-      };
-    }
-  }
-
-  // Tier 3: worker + registered domain category (visual-ui, design, research, writing)
-  const isWorker = !role || role === "worker";
-
-  if (isWorker && request.category) {
-    const cat = request.category as DomainCategory;
-    if (REGISTERED_DOMAIN_CATEGORIES.includes(cat)) {
-      const catEntry = categoriesMap[cat];
-      if (catEntry) {
-        return {
-          harness: catEntry.harness,
-          model: catEntry.model,
-          modelFamily: catEntry.modelFamily,
-          fallbacks: [...catEntry.fallbacks],
-          tier: 3,
-        };
-      }
-    }
-  }
-
-  // Tier 4: worker + general (or unknown category) -> difficulty tier (low, medium, high)
-  const rawDiffKey = (request.difficulty ?? "medium") as string;
-  const normDiffKey = normalizeDifficultyTier(rawDiffKey);
-  const diffEntry =
-    categoriesMap[rawDiffKey] ??
-    categoriesMap[normDiffKey] ??
-    categoriesMap["general"] ??
-    (role && agentsMap[role]) ??
-    agentsMap.worker;
-
-  if (diffEntry) {
+  // Tier 2: role match (agents table), with legacy key fallback for raw role strings.
+  const agentEntry =
+    (request.role
+      ? (agentsMap as Record<string, RouteEntry | undefined>)[
+          String(request.role).trim().toLowerCase()
+        ]
+      : undefined) ?? (role ? agentsMap[role] : undefined);
+  if (agentEntry) {
     return {
-      harness: diffEntry.harness,
-      model: diffEntry.model,
-      modelFamily: diffEntry.modelFamily,
-      fallbacks: [...diffEntry.fallbacks],
-      tier: 4,
+      harness: agentEntry.harness,
+      model: agentEntry.model,
+      modelFamily: agentEntry.modelFamily,
+      fallbacks: [...agentEntry.fallbacks],
+      tier: 2,
     };
   }
 
-  // Ultimate fallback to worker
-  const workerEntry = agentsMap.worker;
+  // Fallback: worker route, then any configured agent as a last resort.
+  const workerEntry = agentsMap.worker ?? Object.values(agentsMap)[0];
   return {
     harness: workerEntry?.harness ?? "opencode",
     model: workerEntry?.model ?? "z-ai/glm-5.3-flash",
     modelFamily: workerEntry?.modelFamily ?? "glm",
     fallbacks: workerEntry ? [...workerEntry.fallbacks] : [],
-    tier: 4,
+    tier: 2,
   };
 }
 
@@ -1107,7 +1031,7 @@ export async function runWithFallbacks<
  * 3-attempt task escalation engine:
  * - Attempt 1 (attempts === 0): initial route (status: 'pending' or current status).
  * - Attempt 2 (attempts === 1): same model after rollback (status unchanged).
- * - Attempt 3 (attempts === 2): status = 'escalated', upgraded to high-tier architect/builder model.
+ * - Attempt 3 (attempts === 2): status = 'escalated', upgraded to the planner (high-capability) model.
  * - After Attempt 3 failure (attempts >= 3): status = 'failed', route = null.
  */
 export function escalateTaskRoute(
@@ -1133,13 +1057,11 @@ export function escalateTaskRoute(
     };
   }
 
-  // Attempt 3: status = 'escalated', upgraded to builder/architect high-tier model
+  // Attempt 3: status = 'escalated', upgraded to planner high-tier model
   if (currentAttempts === 2) {
     const highTierRoute = resolveRoute(
       {
-        ...task,
-        role: "architect",
-        difficulty: "critical",
+        role: "planner",
         harness: undefined,
         model: undefined,
       },
@@ -1262,11 +1184,11 @@ export function selectDiverseReviewer(
     }
   }
 
-  // Also include the other reviewer/specialist roles (architect / planner / critic)
+  // Also include the other reviewer/specialist roles (planner / critic / designer / researcher)
   const peerRoles: AgentRole[] =
     normalizedRole === "critic"
-      ? ["architect", "planner"]
-      : ["critic", "architect", "planner"];
+      ? ["planner", "designer", "researcher"]
+      : ["critic", "planner"];
 
   for (const peer of peerRoles) {
     const peerEntry = cfg.agents[peer];
@@ -1455,13 +1377,9 @@ export function saveProjectRoutingConfig(options: {
       ? { lightSubagents: options.routingConfig.lightSubagents }
       : {}),
     agents: { ...(options.routingConfig.agents ?? {}) } as RoutingConfig["agents"],
-    categories: { ...(options.routingConfig.categories ?? {}) },
   };
 
-  for (const entry of [
-    ...Object.values(normalizedConfig.agents),
-    ...Object.values(normalizedConfig.categories),
-  ]) {
+  for (const entry of Object.values(normalizedConfig.agents)) {
     if (!entry || typeof entry !== "object") continue;
     entry.modelFamily = inferModelFamily(entry.model || "", entry.harness);
     if (!Array.isArray(entry.fallbacks)) {

@@ -39,9 +39,9 @@ asd-multiagent/
 │   ├── ACP_ROADMAP.md / _ko.md                # ACP v1/v2 hybrid architecture & future GUI integration checklist
 │   └── OPENCODE_V1_V2_MIGRATION_PLAN.md / _ko.md # OpenCode V2 first-class policy & frozen V1 removal plan
 ├── presets/
-│   ├── default-routing.jsonc    # Default lightSubagents + agents/categories routing & multi-fallback chains
+│   ├── default-routing.jsonc    # Default lightSubagents + role-only agents routing & multi-fallback chains
 │   ├── default-mcp.jsonc        # Gap-filling external MCP server catalog
-│   └── agents/                  # 5 specialist persona templates (planner, architect, worker, scout, critic)
+│   └── agents/                  # 6 specialist persona templates (planner, worker, scout, critic, designer, researcher)
 ├── scripts/
 │   ├── run-tests.mjs            # Full/selective test runner with isolated temporary ASD_HOME_DIR
 │   └── eval-trajectory.ts       # Deterministic offline 3-track (DIRECT/LIGHT/HEAVY) trajectory benchmark
@@ -57,7 +57,7 @@ asd-multiagent/
 │   │   ├── session-tracker.ts   # Project discovery, 5-harness CLI session tracking, promote/demote, buildSpawnSpec single command builder
 │   │   ├── drivers.ts           # Multi-driver ownership (session_drivers), 0-Token briefing, resident ACP pool & streaming turn runner
 │   │   ├── transcripts.ts       # 5-harness local transcript discovery (incl. OpenCode V2 session_v2 & Codex .jsonl.zst) & 4-category parser
-│   │   ├── router.ts            # 4-tier routing, uninstalled harness filtering, excludedFamilies diversity selection, capped runWithFallbacks
+│   │   ├── router.ts            # 2-tier routing (pin -> role), uninstalled harness filtering, excludedFamilies diversity selection, capped runWithFallbacks
 │   │   ├── spawner.ts           # Subagent process spawning, secret-redacted logging, process-tree termination, artifact finalization
 │   │   ├── workspace.ts         # Git baseline protection, DIRECT/LIGHT checkpoint/rollback, HEAVY worktree & mutex merge
 │   │   ├── file-lock.ts         # Shared cross-process advisory file lock (merge.lock, cli-recent.lock)
@@ -138,9 +138,7 @@ Leaf module defining constant arrays (`as const`) and TypeScript interfaces acro
 - **Key Constants & Union Types**:
   - [`ASD_VERSION`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L11) (`"2.7.0"`): Package and configuration version constant.
   - [`HARNESS_IDS`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L17-L23) / `HarnessId`: `"claude-code" | "opencode" | "codex" | "antigravity" | "cursor"`.
-  - [`AGENT_ROLES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L31-L37) / `AgentRole`: 5 core roles (`"planner" | "architect" | "worker" | "scout" | "critic"`).
-  - [`TASK_CATEGORIES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L42-L48) / `TaskCategory`: `"visual-ui" | "design" | "research" | "writing" | "general"`.
-  - [`DIFFICULTY_TIERS`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L53-L57) / `DifficultyTier`: `"low" | "medium" | "high"`.
+  - [`AGENT_ROLES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L30-L40) / `AgentRole`: 6 core roles (`"planner" | "worker" | "scout" | "critic" | "designer" | "researcher"`). Routing is role-only (single axis); legacy categories/difficulty tiers were removed.
   - [`TASK_TRACKS`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L61) / `TaskTrack`: `"DIRECT" | "LIGHT" | "HEAVY"`.
   - [`TASK_STATUSES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L65-L73) / `TaskStatus`: `"pending" | "running" | "verifying" | "awaiting_approval" | "done" | "escalated" | "failed" | "merge_conflict"`.
   - [`SESSION_PHASES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L77) / `SessionPhase`: `"planning" | "running" | "paused" | "done"`.
@@ -202,10 +200,10 @@ Locates conversation transcripts on local disk/DB across the 5 harnesses and par
   - **Cursor**: Safely returns `{ unsupported: true, messages: [] }` because Cursor CLI does not expose plaintext local transcript files.
 
 #### 7. [`src/core/router.ts`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts)
-Assigns the optimal harness and model based on task role, category, and difficulty, and drives fallback chains on failure.
-- [`resolveRoute(req, config)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L295-L420): Resolves routing across 4 priority tiers (1. explicit pin -> 2. 5-agent role match -> 3. domain category match -> 4. difficulty match). When a single harness is pinned (`pinnedHarness`), automatically searches `fallbacks` for a matching model on that harness.
+Assigns the optimal harness and model based on task role (single-axis routing), and drives fallback chains on failure.
+- [`resolveRoute(req, config)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L295-L420): Resolves routing across 2 tiers (1. explicit pin -> 2. role match against `agents`, falling back to `agents.worker`). When a single harness is pinned (`pinnedHarness`), automatically searches `fallbacks` for a matching model on that harness.
 - [`resolveFallback(currentDecision, attemptIndex)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L425-L465) & [`runWithFallbacks(initialDecision, runner)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L495-L580): Automatically walks the configured `fallbacks` chain in order upon quota exhaustion (`429`, `quota exceeded`), network errors, or abnormal termination.
-- [`escalateTaskRoute(req, config, attempt)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L470-L492): Automatically escalates tasks that fail verification 2 or more times to the `architect` role and `high` difficulty tier model.
+- [`escalateTaskRoute(req, config, attempt)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L470-L492): Automatically escalates tasks that fail verification 2 or more times to the `planner` route.
 - [`selectDiverseReviewer(primaryHarness, primaryModel, config, exclude?)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L585-L650): Prioritizes a different model family (`claude` vs `gpt` vs `gemini` vs `glm`) from the primary model during adversarial debate to prevent confirmation bias.
 
 #### 8. [`src/core/spawner.ts`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/spawner.ts)

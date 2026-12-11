@@ -53,7 +53,6 @@ import { scanSubagentLogs, type SubagentLogRecord } from "./subagent-logs.ts";
 import type {
   AgentRole,
   AsyncDispatchJobMeta,
-  DifficultyTier,
   HarnessId,
   SubagentTransportMode,
   TaskTrack,
@@ -421,8 +420,6 @@ export async function runSubagentControlAction(options: {
                 title: followUpTitle,
                 track: taskRow.track as TaskTrack,
                 role: taskRow.role as AgentRole,
-                category: taskRow.category,
-                difficulty: taskRow.difficulty as DifficultyTier,
                 dependsOn: [taskRow.task_id],
                 targetFiles: parsedTargetFiles,
                 contextHint: taskRow.context_hint,

@@ -60,10 +60,7 @@ test("loadRoutingConfig: local .asd/routing.jsonc wins over global", () => {
     path.join(project, ".asd", "routing.jsonc"),
     JSON.stringify({
       _asdVersion: "2.2.0",
-      agents: {},
-      categories: {
-        design: { harness: "codex", model: "LOCAL-MARKER", modelFamily: "gpt", fallbacks: [] },
-      },
+      agents: { worker: { harness: "codex", model: "LOCAL-MARKER", modelFamily: "gpt", fallbacks: [] } },
       _local: true,
     })
   );
@@ -72,14 +69,11 @@ test("loadRoutingConfig: local .asd/routing.jsonc wins over global", () => {
     path.join(home, ".asd", "routing.jsonc"),
     JSON.stringify({
       _asdVersion: "2.2.0",
-      agents: {},
-      categories: {
-        design: { harness: "opencode", model: "GLOBAL-MARKER", modelFamily: "glm", fallbacks: [] },
-      },
+      agents: { worker: { harness: "opencode", model: "GLOBAL-MARKER", modelFamily: "glm", fallbacks: [] } },
     })
   );
   const cfg = loadRoutingConfig(project, home);
-  assert.equal(cfg.categories.design!.model, "LOCAL-MARKER");
+  assert.equal(cfg.agents.worker!.model, "LOCAL-MARKER");
 });
 
 // 3. Session + task CRUD: upsert, wave claim, status update with extras.

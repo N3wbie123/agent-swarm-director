@@ -2,7 +2,7 @@
 
 **English** | [한국어](./ROUTING_GUIDE_ko.md) | [📖 Back to README](./README.md)
 
-ASD (Agent Swarm Director v2.7.0) routes models across its 3-track execution model: **`DIRECT`** (main session executes directly), **`LIGHT` mode** (`lightSubagents` — internal subagent delegation within the active harness), and **`HEAVY` mode** (`agents` & `categories` — external ACP/CLI parallel process spawning & cross-model blind debate).
+ASD (Agent Swarm Director v2.7.0) routes models across its 3-track execution model: **`DIRECT`** (main session executes directly), **`LIGHT` mode** (`lightSubagents` — internal subagent delegation within the active harness), and **`HEAVY` mode** (`agents` — external ACP/CLI parallel process spawning & cross-model blind debate). Routing is **single-axis**: a task's `role` (`planner` · `worker` · `scout` · `critic` · `designer` · `researcher`) selects the route — there are no separate category/difficulty axes.
 
 ---
 
@@ -27,7 +27,7 @@ ASD loads `routing.jsonc` in the following order of precedence:
 
 ## 2. `LIGHT` Mode vs `HEAVY` Mode Routing Structure at a Glance
 
-| Dimension | `lightSubagents` (`LIGHT` Mode Only) | `agents` & `categories` / `heavyRouting` (`HEAVY` Mode Only) |
+| Dimension | `lightSubagents` (`LIGHT` Mode Only) | `agents` / `heavyRouting.agents` (`HEAVY` Mode Only) |
 | :--- | :--- | :--- |
 | **When Active** | Single-harness internal subagent delegation (`invoke_subagent`, `Task`, `task`), `PreToolUse` forced model replacement (`overwrite`), `asd sync` agent file generation | `asd dispatch --mode parallel_spawn` (external CLI multi-process spawn), `asd debate` (cross-harness debate) |
 | **Cross-Harness Switching** | **Pinned to the currently active harness** (e.g., inside Antigravity, only Antigravity subagents run) | **Cross-harness execution enabled** (e.g., if Priority 1 OpenCode fails, falls back to Priority 2 Codex CLI) |
@@ -37,7 +37,7 @@ ASD loads `routing.jsonc` in the following order of precedence:
 
 ## 3. Configuring `lightSubagents` (`LIGHT` Mode + Fallbacks)
 
-`lightSubagents` defines the primary model and **same-harness fallback model order** for the 5 specialist roles (`scout`, `worker`, `planner`, `architect`, `critic`) and `defaultModel` inside each harness (`antigravity`, `claude-code`, `opencode`, `codex`, `cursor`).
+`lightSubagents` defines the primary model and **same-harness fallback model order** for the 6 roles (`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`) and `defaultModel` inside each harness (`antigravity`, `claude-code`, `opencode`, `codex`, `cursor`).
 
 ### 3.1. Three Supported Notations (Interchangeable)
 
@@ -64,7 +64,7 @@ You can freely use any of the following three formats for each role (`worker`, `
 
 1. **JSON Notation Differences (`"string"` vs `{ "model", "fallbacks" }`)**:
    - In the default generated `routing.jsonc`, `antigravity` and `claude-code` define role-specific default fallbacks and therefore use the `{ "model": "...", "fallbacks": [...] }` object form, whereas `opencode` has empty role-level fallbacks by default and uses the shorthand string form `"scout": "glm-5"`.
-   - **All 5 harnesses** support all three notations from Section 3.1 (single string / array / `{ model, fallbacks }` object) and all role keys (`scout`, `worker`, `planner`, `architect`, `critic`, `defaultModel`) **100% identically**.
+   - **All 5 harnesses** support all three notations from Section 3.1 (single string / array / `{ model, fallbacks }` object) and all role keys (`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`, `defaultModel`) **100% identically**. Legacy role keys (`architect` → `planner`) are folded automatically.
 2. **Harness-Specific Allowed Model Identifier Rules**:
 
 | Harness | Accepted Model Value Format | Reason & Mechanism |
@@ -85,8 +85,9 @@ You can freely use any of the following three formats for each role (`worker`, `
     "antigravity": {
       "scout": { "model": "flash_lite", "fallbacks": ["flash"] },
       "worker": { "model": "flash", "fallbacks": ["flash_lite", "pro"] },
-      "planner": ["flash", "pro"],
-      "architect": { "model": "pro", "fallbacks": ["flash"] },
+      "planner": { "model": "pro", "fallbacks": ["flash"] },
+      "designer": { "model": "flash", "fallbacks": ["pro"] },
+      "researcher": { "model": "flash_lite", "fallbacks": ["flash"] },
       "critic": { "model": "pro", "fallbacks": ["flash"] },
       "defaultModel": "flash",
       "fallbacks": ["flash_lite"]
@@ -97,7 +98,8 @@ You can freely use any of the following three formats for each role (`worker`, `
       "scout": { "model": "haiku", "fallbacks": ["sonnet"] },
       "worker": { "model": "sonnet", "fallbacks": ["haiku", "opus"] },
       "planner": { "model": "sonnet", "fallbacks": ["opus"] },
-      "architect": { "model": "opus", "fallbacks": ["sonnet"] },
+      "designer": { "model": "sonnet", "fallbacks": ["haiku"] },
+      "researcher": { "model": "haiku", "fallbacks": ["sonnet"] },
       "critic": { "model": "opus", "fallbacks": ["sonnet"] },
       "defaultModel": "sonnet",
       "fallbacks": ["haiku"]
@@ -111,7 +113,8 @@ You can freely use any of the following three formats for each role (`worker`, `
         "fallbacks": ["nvidia/deepseek-ai/deepseek-v4.1-flash", "glm-5"]
       },
       "planner": "nvidia/z-ai/glm-5.3-flash",
-      "architect": "nvidia/z-ai/glm-5.3-flash",
+      "designer": "nvidia/z-ai/glm-5.3-flash",
+      "researcher": "nvidia/z-ai/glm-5.3-flash",
       "critic": "nvidia/z-ai/glm-5.3-flash",
       "defaultModel": "nvidia/z-ai/glm-5.3-flash",
       "fallbacks": ["glm-5"]
@@ -150,14 +153,16 @@ If you want to map a specific external subagent name (`TypeName`) directly, add 
 
 ---
 
-## 4. Configuring `HEAVY` Mode (`agents` & `categories` or `heavyRouting`)
+## 4. Configuring `HEAVY` Mode (`agents` or `heavyRouting`)
 
-`HEAVY` mode (`asd dispatch --mode parallel_spawn` and `asd debate`), which spawns external CLIs via multi-process + Git Worktrees, uses the `agents` and `categories` blocks (or the `heavyRouting: { agents, categories }` wrapper).
+`HEAVY` mode (`asd dispatch --mode parallel_spawn` and `asd debate`), which spawns external CLIs via multi-process + Git Worktrees, uses the `agents` block (or the `heavyRouting: { agents }` wrapper for backward compatibility).
 
-- **`agents`**: Priority 1 harness/model and cross-harness `fallbacks` array for each specialist role (`planner`, `architect`, `worker`, `scout`, `critic`)
-- **`categories`**:
-  - Domain categories: `visual-ui`, `design`, `research`, `writing`, `general`
-  - Difficulty tiers (used when role is `worker` + category is `general`): `low`, `medium`, `high`
+- **`agents`**: Priority 1 harness/model and cross-harness `fallbacks` array for each role (`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`)
+- There is **no separate `categories` axis** — the legacy `categories` block (`visual-ui`/`design`/`research`/`writing`/`general` and `low`/`medium`/`high` difficulty tiers) was removed. Routing is role-only:
+  - UI/visual work → assign `role: "designer"` (routes to the designer entry, e.g. Claude Sonnet)
+  - Research / long-context analysis → assign `role: "researcher"` (routes to the researcher entry, e.g. DeepSeek)
+  - General implementation → `role: "worker"`
+- **Legacy configs keep working**: old `routing.jsonc` files with `categories` (or `agents.architect`) are parsed without errors. Legacy entries are folded onto modern roles on load (`architect` → `planner`, `visual-ui`/`design` → `designer`, `research`/`writing` → `researcher`); any remaining `categories` block is ignored.
 
 ```jsonc
 {
@@ -169,6 +174,22 @@ If you want to map a specific external subagent name (`TypeName`) directly, add 
       "fallbacks": [
         { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
         { "harness": "claude-code", "model": "claude-sonnet-4-6", "modelFamily": "claude" }
+      ]
+    },
+    "designer": {
+      "harness": "claude-code",
+      "model": "claude-sonnet-4-6",
+      "modelFamily": "claude",
+      "fallbacks": [
+        { "harness": "antigravity", "model": "gemini-4-carbon-high", "modelFamily": "gemini" }
+      ]
+    },
+    "researcher": {
+      "harness": "opencode",
+      "model": "nvidia/deepseek-ai/deepseek-v4.1-flash",
+      "modelFamily": "deepseek",
+      "fallbacks": [
+        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" }
       ]
     }
   }
@@ -187,9 +208,9 @@ When running `/asd-debate` in `HEAVY` mode (external CLI blind debate), the AI f
    asd debate --topic "Architecture verification" --proposal "..." --harnesses "opencode,codex,claude-code" --diff
    ```
 2. **Role-Based Assignment from `routing.jsonc` (`--roles`)**:
-   - Assign specific roles (`critic`, `architect`, `planner`, `worker`, `scout`) defined under `agents` in `routing.jsonc`.
+   - Assign specific roles (`critic`, `planner`, `worker`, `scout`, `designer`, `researcher`) defined under `agents` in `routing.jsonc`.
    ```bash
-   asd debate --topic "Security and design review" --proposal "..." --roles "critic,architect,planner" --diff
+   asd debate --topic "Security and design review" --proposal "..." --roles "critic,planner" --diff
    ```
 3. **Specify Participant Count (`--count`) or Explicit Models (`--models`)**:
    ```bash
@@ -197,7 +218,7 @@ When running `/asd-debate` in `HEAVY` mode (external CLI blind debate), the AI f
    asd debate --topic "Design review" --proposal "..." --count 3
 
    # Explicitly specify role@harness:model
-   asd debate --topic "Design review" --proposal "..." --models "critic@opencode:nvidia/z-ai/glm-5.3-flash,architect@codex:gpt-6.1-sol"
+   asd debate --topic "Design review" --proposal "..." --models "critic@opencode:nvidia/z-ai/glm-5.3-flash,planner@codex:gpt-6.1-sol"
    ```
 
 ---

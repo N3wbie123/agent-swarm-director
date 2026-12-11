@@ -7,15 +7,16 @@ description: ASD v2.7.0 universal autonomous workflow orchestrator supporting DI
 
 **Response Language Policy**: Respond in the user's language while preserving exact CLI commands, flags, file paths, task IDs, and JSON keys.
 
-## 1. The 5 Core Roles
+## 1. The 6 Core Roles
 
 | Role | Responsibility | Default Focus |
 | :--- | :--- | :--- |
-| `planner` | Task decomposition, wave planning, risk triage | Plans & acceptance criteria |
-| `architect` | System design, API/schema contracts, boundaries | Architecture & cross-module invariants |
+| `planner` | Task decomposition, wave planning, arbitration, risk triage | Plans & acceptance criteria |
 | `worker` | Scoped implementation, bug fixes, refactoring, tests | Idiomatic code & `targetFiles` compliance |
 | `scout` | Read-only codebase/docs exploration & symbol tracing | Fast, zero-mutation context gathering |
 | `critic` | Post-edit review, edge-case & regression auditing | Verification & failure root-cause critique |
+| `designer` | UI/UX & visual implementation | Components, styling, a11y, design tokens |
+| `researcher` | Research & long-context analysis | Evidence-backed briefs & source synthesis |
 
 ## 2. 3-Track Mode Classification
 
@@ -37,10 +38,10 @@ Inspect the repository and `.asd/PLAN.md` (via `asd status` or `asd plan get`). 
 Run `asd plan schema` for the full schema. Create or update the plan via `asd plan create --file <path.json>` or stdin (`--payload -`):
 ```bash
 asd plan create --payload - <<'EOF'
-{"tasks":[{"taskId":"T1.1","turn":1,"title":"<Task>","track":"DIRECT","role":"worker","category":"general","difficulty":"low","targetFiles":["src/app.ts","tests/app.test.ts"],"verifyCmd":"npm test"}]}
+{"tasks":[{"taskId":"T1.1","turn":1,"title":"<Task>","track":"DIRECT","role":"worker","targetFiles":["src/app.ts","tests/app.test.ts"],"verifyCmd":"npm test"}]}
 EOF
 ```
-Note: Domain `category` applies to `role: "worker"` (specialist roles take Tier 2 precedence); always include relevant test files in `targetFiles`.
+Note: Routing is single-axis — `role` alone selects the `agents.<role>` route in `routing.jsonc`. Always include relevant test files in `targetFiles`.
 
 ### Step 3: User Confirmation Gate
 Present the plan summary, recommend `DIRECT`, `LIGHT`, or `HEAVY` (plus optional `/asd-debate` for high-risk decisions), and wait for explicit user confirmation.
@@ -50,7 +51,7 @@ Present the plan summary, recommend `DIRECT`, `LIGHT`, or `HEAVY` (plus optional
 - **`LIGHT`**: Strictly forbid external CLI spawns. Run `asd dispatch --turn <N> --mode claim_only`, enforce sequential execution or strictly disjoint `targetFiles` across concurrent `worker` tasks, invoke internal `asd-<role>` subagents, and gate each task with `asd verify --task <T-ID>`:
 <!-- @harness:opencode -->  - Invoke `task` with `subagent_type: "asd-<role>"`.<!-- @end -->
 <!-- @harness:claude-code -->  - Invoke `Agent` / `Task` with `subagent_type: "asd-<role>"`.<!-- @end -->
-<!-- @harness:antigravity -->  - Call `invoke_subagent(TypeName="asd-<role>", Model="<model>")` using synced models: `scout={{LIGHT_SCOUT_MODEL}}`, `worker={{LIGHT_WORKER_MODEL}}`, `planner={{LIGHT_PLANNER_MODEL}}`, `architect={{LIGHT_ARCHITECT_MODEL}}`, `critic={{LIGHT_CRITIC_MODEL}}` (never `"inherit"`).<!-- @end -->
+<!-- @harness:antigravity -->  - Call `invoke_subagent(TypeName="asd-<role>", Model="<model>")` using synced models: `scout={{LIGHT_SCOUT_MODEL}}`, `worker={{LIGHT_WORKER_MODEL}}`, `planner={{LIGHT_PLANNER_MODEL}}`, `designer={{LIGHT_DESIGNER_MODEL}}`, `researcher={{LIGHT_RESEARCHER_MODEL}}`, `critic={{LIGHT_CRITIC_MODEL}}` (never `"inherit"`).<!-- @end -->
 <!-- @harness:codex -->  - Spawn internal `asd-<role>` subagent on its synced `routing.jsonc` model.<!-- @end -->
 <!-- @harness:cursor -->  - Spawn internal `asd-<role>` subagent on its synced `routing.jsonc` model.<!-- @end -->
 - **`HEAVY`**: Dispatch isolated worktree workers (auto-verified per task; run `asd verify --task <T-ID>` for manual re-checks):

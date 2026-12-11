@@ -67,7 +67,7 @@ function makeSession(drv: SqliteDriver, rootDir: string, sessionId = "s-render-1
 
 test("TASK_LINE_REGEX matches ARCHITECTURE_PLAN.md standard inline format", () => {
   const line =
-    "- [ ] **T1.1** [Track: LIGHT | Role: worker | Cat: general | Diff: medium]: 로그인 API 구현 (Files: src/auth.ts | Hint: src/auth.ts:10-40)";
+    "- [ ] **T1.1** [Track: LIGHT | Role: worker]: 로그인 API 구현 (Files: src/auth.ts | Hint: src/auth.ts:10-40)";
   const match = line.match(TASK_LINE_REGEX);
   assert.ok(match, "Standard line must match TASK_LINE_REGEX");
   assert.equal(match![1], " ");
@@ -75,11 +75,17 @@ test("TASK_LINE_REGEX matches ARCHITECTURE_PLAN.md standard inline format", () =
   assert.equal(match![3], "1");
   assert.equal(match![5], "LIGHT");
   assert.equal(match![6], "worker");
-  assert.equal(match![7], "general");
-  assert.equal(match![8], "medium");
-  assert.equal(match![10], "로그인 API 구현");
-  assert.equal(match![11], "src/auth.ts");
-  assert.equal(match![12], "src/auth.ts:10-40");
+  assert.equal(match![8], "로그인 API 구현");
+  assert.equal(match![9], "src/auth.ts");
+  assert.equal(match![10], "src/auth.ts:10-40");
+
+  // Legacy PLAN.md lines with the removed `| Cat: x | Diff: y` segment still match.
+  const legacyLine =
+    "- [ ] **T1.1** [Track: LIGHT | Role: worker | Cat: general | Diff: medium]: 로그인 API 구현 (Files: src/auth.ts | Hint: src/auth.ts:10-40)";
+  const legacyMatch = legacyLine.match(TASK_LINE_REGEX);
+  assert.ok(legacyMatch, "Legacy Cat/Diff line must still match TASK_LINE_REGEX");
+  assert.equal(legacyMatch![6], "worker");
+  assert.equal(legacyMatch![8], "로그인 API 구현");
 });
 
 test("parsePlanMd: parses inline format, derives turn from heading & prefix, extracts files/hint", () => {
@@ -104,8 +110,6 @@ test("parsePlanMd: parses inline format, derives turn from heading & prefix, ext
   assert.equal(tasks[0]!.turn, 1);
   assert.equal(tasks[0]!.track, "LIGHT");
   assert.equal(tasks[0]!.role, "worker");
-  assert.equal(tasks[0]!.category, "general");
-  assert.equal(tasks[0]!.difficulty, "medium");
   assert.equal(tasks[0]!.status, "pending");
   assert.equal(tasks[0]!.title, "SQLite 드라이버 구현");
   assert.deepEqual(tasks[0]!.targetFiles, ["src/db.ts", "tests/db.test.ts"]);
@@ -118,9 +122,7 @@ test("parsePlanMd: parses inline format, derives turn from heading & prefix, ext
   assert.equal(tasks[1]!.turn, 1);
   assert.equal(tasks[1]!.status, "done");
   assert.equal(tasks[1]!.track, "HEAVY");
-  assert.equal(tasks[1]!.role, "builder");
-  assert.equal(tasks[1]!.category, "visual-ui");
-  assert.equal(tasks[1]!.difficulty, "high");
+  assert.equal(tasks[1]!.role, "worker");
   assert.deepEqual(tasks[1]!.targetFiles, ["src/ui/login.tsx"]);
   assert.equal(tasks[1]!.contextHint, null);
   assert.equal(tasks[1]!.acceptance, "반응형 레이아웃 필수");
@@ -130,12 +132,10 @@ test("parsePlanMd: parses inline format, derives turn from heading & prefix, ext
   assert.equal(tasks[2]!.turn, 2);
   assert.equal(tasks[2]!.status, "failed");
   assert.equal(tasks[2]!.track, "LIGHT");
-  assert.equal(tasks[2]!.role, "verifier");
-  assert.equal(tasks[2]!.category, "writing");
-  assert.equal(tasks[2]!.difficulty, "low");
+  assert.equal(tasks[2]!.role, "scout");
 });
 
-test("parsePlanMd: tolerates bracketed [Turn: 1 | ... | Files: ...] variant", () => {
+test("parsePlanMd: tolerates bracketed [Turn: 1 | ... | Files: ...] variant and folds legacy roles", () => {
   const md = `
 - [ ] **T1.1** [Turn: 1 | Track: HEAVY | Role: builder | Cat: design | Diff: critical | Files: src/theme.ts, src/styles.css]: 글로벌 테마 시스템 구축 (Hint: CSS 변수 사용)
   - Acceptance: 다크모드 지원
@@ -146,9 +146,8 @@ test("parsePlanMd: tolerates bracketed [Turn: 1 | ... | Files: ...] variant", ()
   assert.equal(tasks[0]!.taskId, "T1.1");
   assert.equal(tasks[0]!.turn, 1);
   assert.equal(tasks[0]!.track, "HEAVY");
-  assert.equal(tasks[0]!.role, "builder");
-  assert.equal(tasks[0]!.category, "design");
-  assert.equal(tasks[0]!.difficulty, "critical");
+  // Legacy role name "builder" and the removed Cat/Diff fields are folded/ignored.
+  assert.equal(tasks[0]!.role, "worker");
   assert.deepEqual(tasks[0]!.targetFiles, ["src/theme.ts", "src/styles.css"]);
   assert.equal(tasks[0]!.contextHint, "CSS 변수 사용");
   assert.equal(tasks[0]!.acceptance, "다크모드 지원");
@@ -196,8 +195,6 @@ test("renderPlanMd: generates inline format grouped by turn with acceptance and 
       title: "DB 초기화",
       track: "LIGHT",
       role: "worker",
-      category: "general",
-      difficulty: "medium",
       targetFiles: ["src/db.ts"],
       contextHint: "WAL 필수",
       acceptance: "WAL 모드 활성화",
@@ -208,8 +205,6 @@ test("renderPlanMd: generates inline format grouped by turn with acceptance and 
       title: "인증 미들웨어",
       track: "HEAVY",
       role: "worker",
-      category: "general",
-      difficulty: "high",
       dependsOn: ["T1.1"],
       targetFiles: ["src/auth.ts"],
     },
@@ -219,8 +214,6 @@ test("renderPlanMd: generates inline format grouped by turn with acceptance and 
       title: "통합 테스트",
       track: "LIGHT",
       role: "critic",
-      category: "writing",
-      difficulty: "low",
     },
   ];
 
@@ -230,7 +223,7 @@ test("renderPlanMd: generates inline format grouped by turn with acceptance and 
   assert.ok(rendered.includes("## Turn 2"));
   assert.ok(
     rendered.includes(
-      "- [ ] **T1.1** [Track: LIGHT | Role: worker | Cat: general | Diff: medium]: DB 초기화"
+      "- [ ] **T1.1** [Track: LIGHT | Role: worker]: DB 초기화"
     )
   );
   assert.ok(rendered.includes("  - Acceptance: WAL 모드 활성화"));
@@ -259,8 +252,6 @@ test("atomic write concurrency: concurrent renderPlanMd calls write without corr
         title: `동시 작업 ${idx}`,
         track: idx % 2 === 0 ? "LIGHT" : "HEAVY",
         role: "worker",
-        category: "general",
-        difficulty: "medium",
         targetFiles: [`src/worker_${idx}.ts`],
         contextHint: `idx=${idx}`,
         acceptance: `테스크 ${idx} 통과`,
@@ -304,8 +295,6 @@ test("syncPlanFromMd: reconciles manual edits (checkbox, title, track, files, ac
       title: "초기 DB 스키마",
       track: "LIGHT",
       role: "worker",
-      category: "general",
-      difficulty: "medium",
       targetFiles: ["src/db.ts"],
       contextHint: "초기 힌트",
       acceptance: "초기 수용 기준",
@@ -316,8 +305,6 @@ test("syncPlanFromMd: reconciles manual edits (checkbox, title, track, files, ac
       title: "인증 모듈",
       track: "LIGHT",
       role: "worker",
-      category: "general",
-      difficulty: "low",
       targetFiles: ["src/auth.ts"],
     },
   ];
@@ -365,8 +352,7 @@ Session: sync-session-1
   // T1.2 check
   const t2 = drv.getTask(session.session_id, "T1.2")!;
   assert.equal(t2.track, "HEAVY", "T1.2 track should be updated to HEAVY");
-  assert.equal(t2.role, "builder");
-  assert.equal(t2.difficulty, "high");
+  assert.equal(t2.role, "worker");
   assert.equal(t2.title, "인증 모듈 강화");
   assert.deepEqual(JSON.parse(t2.target_files_json), ["src/auth.ts", "src/jwt.ts"]);
   assert.deepEqual(JSON.parse(t2.depends_on_json), ["T1.1"]);
@@ -374,9 +360,8 @@ Session: sync-session-1
   // T2.1 check (newly added task)
   const t3 = drv.getTask(session.session_id, "T2.1")!;
   assert.equal(t3.turn, 2);
-  assert.equal(t3.role, "architect");
-  assert.equal(t3.category, "design");
-  assert.equal(t3.difficulty, "critical");
+  // Legacy "architect" role folds onto planner in the single-axis role model.
+  assert.equal(t3.role, "planner");
   assert.equal(t3.status, "pending");
   assert.equal(t3.acceptance, "무중단 배포 지원");
 
@@ -402,8 +387,6 @@ test("renderProgressBoard: generates live TODO board with Turn completion, perce
       title: "DB 스키마 작성",
       track: "LIGHT",
       role: "worker",
-      category: "general",
-      difficulty: "medium",
       status: "done",
       attempts: 0,
       assigned_harness: "opencode",
@@ -426,8 +409,6 @@ test("renderProgressBoard: generates live TODO board with Turn completion, perce
       title: "인증 미들웨어 구현",
       track: "HEAVY",
       role: "worker",
-      category: "general",
-      difficulty: "high",
       status: "done",
       attempts: 0,
       assigned_harness: "codex",
@@ -450,8 +431,6 @@ test("renderProgressBoard: generates live TODO board with Turn completion, perce
       title: "통합 라우터 연결",
       track: "LIGHT",
       role: "worker",
-      category: "general",
-      difficulty: "medium",
       status: "pending",
       attempts: 0,
       assigned_harness: "claude-code",
@@ -529,8 +508,6 @@ test("renderSessionSummaryMd: writes summary with secret redaction", () => {
       title: "AWS S3 클라이언트 구현",
       track: "LIGHT",
       role: "worker",
-      category: "general",
-      difficulty: "medium",
       status: "done",
       attempts: 0,
       assigned_harness: "opencode",
@@ -739,8 +716,6 @@ test("renderPlanMd & parsePlanMd: preserves pipes (|), nested parentheses (), an
       title: "CLI (--async / --transport <auto|acp|cli> / wait) 및 로드맵 문서화",
       track: "LIGHT",
       role: "worker",
-      category: "writing",
-      difficulty: "medium",
       targetFiles: ["src/cli/index.ts", "docs/ACP_ROADMAP.md", "tests/cli-commands.test.ts"],
       contextHint:
         "(1) In src/cli/index.ts: add '--async' and '--transport <auto|acp|cli>' (default: auto). (2) Handle session/update (agent_message_chunk | thought_chunk).",
@@ -785,7 +760,7 @@ test("renderPlanMd & parsePlanMd: preserves pipes (|), nested parentheses (), an
 
 test("DIRECT track: TASK_LINE_REGEX, renderPlanMd, parsePlanMd, and renderProgressBoard support DIRECT", () => {
   const line =
-    "- [ ] **T1.1** [Track: DIRECT | Role: worker | Cat: general | Diff: low]: Fix typo in README (Files: README.md)";
+    "- [ ] **T1.1** [Track: DIRECT | Role: worker]: Fix typo in README (Files: README.md)";
   const match = line.match(TASK_LINE_REGEX);
   assert.ok(match, "DIRECT track line must match TASK_LINE_REGEX");
   assert.equal(match![5], "DIRECT");
@@ -799,8 +774,6 @@ test("DIRECT track: TASK_LINE_REGEX, renderPlanMd, parsePlanMd, and renderProgre
       title: "Fix typo in README",
       track: "DIRECT",
       role: "worker",
-      category: "general",
-      difficulty: "low",
       targetFiles: ["README.md"],
     },
   ];
@@ -809,7 +782,7 @@ test("DIRECT track: TASK_LINE_REGEX, renderPlanMd, parsePlanMd, and renderProgre
     tasks,
     planPath
   );
-  assert.ok(rendered.includes("[Track: DIRECT | Role: worker | Cat: general | Diff: low]"));
+  assert.ok(rendered.includes("[Track: DIRECT | Role: worker]"));
 
   const parsed = parsePlanMd(rendered);
   assert.equal(parsed.length, 1);
@@ -830,8 +803,6 @@ test("renderSessionSummaryMd: reports per-task attempts/retries, duration, non-n
       title: "Implement parser",
       track: "HEAVY",
       role: "worker",
-      category: "general",
-      difficulty: "medium",
       status: "done",
       attempts: 3,
       assigned_harness: "claude-code",
@@ -859,8 +830,6 @@ test("renderSessionSummaryMd: reports per-task attempts/retries, duration, non-n
       title: "Quick doc fix",
       track: "DIRECT",
       role: "worker",
-      category: "writing",
-      difficulty: "low",
       status: "done",
       attempts: 1,
       assigned_harness: null,

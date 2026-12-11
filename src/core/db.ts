@@ -13,7 +13,6 @@ import * as path from "node:path";
 import { ensureProjectInitialized, resolveAsdPaths } from "./config.ts";
 import type {
   AgentRole,
-  DifficultyTier,
   DoneClaim,
   DriverDetachReason,
   DriverRow,
@@ -121,8 +120,6 @@ export interface TaskRow {
   title: string;
   track: string;
   role: string;
-  category: string;
-  difficulty: string;
   status: string;
   attempts: number;
   assigned_harness: string | null;
@@ -154,8 +151,6 @@ export interface TaskInput {
   title: string;
   track?: TaskTrack;
   role?: AgentRole;
-  category?: string;
-  difficulty?: DifficultyTier;
   dependsOn?: string[];
   targetFiles?: string[];
   contextHint?: string | null;
@@ -233,9 +228,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   turn INTEGER NOT NULL DEFAULT 1,        -- Parallel execution wave (Turn) number
   title TEXT NOT NULL,
   track TEXT NOT NULL DEFAULT 'LIGHT',    -- 'DIRECT' | 'LIGHT' | 'HEAVY'
-  role TEXT NOT NULL DEFAULT 'worker',    -- 'worker' | 'planner' | 'architect' | 'scout' | 'critic'
-  category TEXT NOT NULL DEFAULT 'general', -- 'visual-ui' | 'design' | 'research' | 'writing' | 'general'
-  difficulty TEXT NOT NULL DEFAULT 'medium',-- 'low' | 'medium' | 'high'
+  role TEXT NOT NULL DEFAULT 'worker',    -- 'planner' | 'worker' | 'scout' | 'critic' | 'designer' | 'researcher'
   status TEXT NOT NULL DEFAULT 'pending', -- 'pending'|'running'|'verifying'|'done'|'escalated'|'failed'|'merge_conflict'
   attempts INTEGER NOT NULL DEFAULT 0,    -- Verification failure count (max maxAttemptsPerTask = 3)
   assigned_harness TEXT,                  -- Harness ID assigned by router
@@ -297,7 +290,7 @@ export function generateDriverId(nowMs = Date.now()): string {
   return `drv-${nowMs.toString(36)}-${rand}`;
 }
 
-const TASK_COLUMNS = `task_id, session_id, turn, title, track, role, category, difficulty, status, attempts, assigned_harness, assigned_model, depends_on_json, target_files_json, context_hint, acceptance, verify_cmd, done_claim_json, worktree_path, sub_session_id, commit_sha, duration_ms, is_cross_scope, follow_up_of, thinking_effort, input_tokens, output_tokens, cache_tokens, reasoning_tokens, cost_usd, updated_at`;
+const TASK_COLUMNS = `task_id, session_id, turn, title, track, role, status, attempts, assigned_harness, assigned_model, depends_on_json, target_files_json, context_hint, acceptance, verify_cmd, done_claim_json, worktree_path, sub_session_id, commit_sha, duration_ms, is_cross_scope, follow_up_of, thinking_effort, input_tokens, output_tokens, cache_tokens, reasoning_tokens, cost_usd, updated_at`;
 
 // ============================================================================
 // SqliteDriver
@@ -440,6 +433,20 @@ export class SqliteDriver {
           "ALTER TABLE tasks ADD COLUMN cost_usd REAL DEFAULT NULL"
         );
       }
+      // Retire the legacy routing axes: `category` and `difficulty` were removed
+      // together with the category/tier routing model. SQLite >= 3.35 supports
+      // DROP COLUMN; failures are non-fatal (columns simply linger unused).
+      const dropLegacyColumn = (name: string) => {
+        if (taskCols.some((c) => c.name === name)) {
+          try {
+            this.db.exec(`ALTER TABLE tasks DROP COLUMN ${name}`);
+          } catch {
+            // Non-fatal: older SQLite builds keep the column; all reads/writes ignore it.
+          }
+        }
+      };
+      dropLegacyColumn("category");
+      dropLegacyColumn("difficulty");
       // CR-01: Idempotent migration for existing sessions without any session_drivers rows
       this.withImmediateTx(() => {
         const orphanSessions = this.db
@@ -952,15 +959,13 @@ export class SqliteDriver {
   upsertTasks(sessionId: string, tasks: TaskInput[]): void {
     this.withImmediateTx(() => {
       const stmt = this.db.prepare(
-        `INSERT INTO tasks (task_id, session_id, turn, title, track, role, category, difficulty, status, attempts, depends_on_json, target_files_json, context_hint, acceptance, verify_cmd, is_cross_scope, follow_up_of, thinking_effort, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tasks (task_id, session_id, turn, title, track, role, status, attempts, depends_on_json, target_files_json, context_hint, acceptance, verify_cmd, is_cross_scope, follow_up_of, thinking_effort, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id, task_id) DO UPDATE SET
            turn = excluded.turn,
            title = excluded.title,
            track = excluded.track,
            role = excluded.role,
-           category = excluded.category,
-           difficulty = excluded.difficulty,
            depends_on_json = excluded.depends_on_json,
            target_files_json = excluded.target_files_json,
            context_hint = excluded.context_hint,
@@ -979,8 +984,6 @@ export class SqliteDriver {
           t.title,
           t.track ?? "LIGHT",
           t.role ?? "worker",
-          t.category ?? "general",
-          t.difficulty ?? "medium",
           JSON.stringify(t.dependsOn ?? []),
           JSON.stringify(t.targetFiles ?? []),
           t.contextHint ?? null,
@@ -1492,11 +1495,11 @@ export function migrateLegacyDatabases(options: {
             const rows = srcDb.prepare("SELECT * FROM tasks").all() as Array<Record<string, unknown>>;
             const ins = targetRaw.prepare(
               `INSERT OR IGNORE INTO tasks (
-                task_id, session_id, turn, title, track, role, category, difficulty,
+                task_id, session_id, turn, title, track, role,
                 status, attempts, assigned_harness, assigned_model, depends_on_json,
                 target_files_json, context_hint, acceptance, verify_cmd, done_claim_json,
                 worktree_path, sub_session_id, commit_sha, duration_ms, is_cross_scope, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             );
             for (const r of rows) {
               const res = ins.run(
@@ -1506,8 +1509,6 @@ export function migrateLegacyDatabases(options: {
                 String(r.title ?? ""),
                 String(r.track || "LIGHT"),
                 String(r.role || "worker"),
-                String(r.category || "general"),
-                String(r.difficulty || "medium"),
                 String(r.status || "pending"),
                 typeof r.attempts === "number"
                   ? r.attempts

@@ -595,7 +595,7 @@ describe("ASD CLI (src/cli/index.ts)", () => {
             mainSessionId: "sess-1",
             subSessionId: "sub-1-T1.1",
             taskId: "T1.1",
-            role: "builder",
+            role: "worker",
             harness: "claude-code",
             model: "claude-sonnet-4-6",
             status: "done",
@@ -1106,7 +1106,7 @@ describe("ASD CLI (src/cli/index.ts)", () => {
         };
         const t2 = syncMdJson.tasks.find((t) => t.taskId === "T2.2");
         assert.ok(t2, "T2.2 should exist after --from-markdown sync");
-        assert.equal(t2.role, "builder");
+        assert.equal(t2.role, "worker");
         assert.equal(t2.verifyCmd, "npm test", "verifyCmd must be preserved across syncPlanFromMd");
         assert.deepEqual(t2.targetFiles, ["alias.txt"]);
       } finally {

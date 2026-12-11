@@ -556,8 +556,6 @@ test("Dashboard Debates UI: renders debate details collapsed by default and togg
           title: "Refine dashboard layout",
           track: "HEAVY",
           role: "worker",
-          category: "visual-ui",
-          difficulty: "high",
           status: "done",
           assigned_harness: "antigravity",
           assigned_model: "claude-opus-5-5-medium",
@@ -618,11 +616,11 @@ test("Dashboard Debates UI: renders debate details collapsed by default and togg
     assert.match(getEl("debateList").innerHTML, /aria-expanded="false"/);
     assert.doesNotMatch(getEl("debateList").innerHTML, /Use SQLite WAL mode/);
 
-    // 5. Task row & inspector meta card surface category and difficulty
-    assert.match(getEl("taskList").innerHTML, /visual-ui · high/);
+    // 5. Task row & inspector meta card surface track/role
+    assert.match(getEl("taskList").innerHTML, /\[Turn 1 \| HEAVY \| worker\]/);
     const selectTaskFn = sandbox.selectTask as (id: string) => void;
     selectTaskFn("T1.1");
-    assert.match(getEl("inspector").innerHTML, /Cat: <strong>visual-ui<\/strong> \| Diff: <strong>high<\/strong>/);
+    assert.match(getEl("inspector").innerHTML, /Role: <strong>worker<\/strong>/);
   } finally {
     await handle.close();
     fs.rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

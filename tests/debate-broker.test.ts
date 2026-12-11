@@ -818,7 +818,7 @@ Hope this helps!
             modelFamily: "glm",
             fallbacks: [{ harness: "codex" as const, model: "gpt-6.1-sol", modelFamily: "gpt" }],
           },
-          architect: {
+          designer: {
             harness: "codex" as const,
             model: "gpt-6.1-sol",
             modelFamily: "gpt",
@@ -843,7 +843,6 @@ Hope this helps!
             fallbacks: [],
           },
         },
-        categories: {},
       };
 
       const capturedHarnesses: Array<{ harness: string; model: string; role: string }> = [];
@@ -887,14 +886,14 @@ Hope this helps!
       assert.equal(capturedHarnesses[1]!.model, "gpt-6.1-sol");
       assert.equal(capturedHarnesses[2]!.model, "claude-sonnet-5-5");
 
-      // 2. Explicit --roles critic,architect,planner from routing.jsonc
+      // 2. Explicit --roles critic,designer,planner from routing.jsonc
       capturedHarnesses.length = 0;
       const resRoles = await runDebateBroker({
         projectRoot,
         sessionId: "sess-roles",
         topic: "Role-based selection from routing.jsonc",
-        proposal: "Assign critic, architect, and planner from routing.jsonc",
-        roles: ["critic", "architect", "planner"],
+        proposal: "Assign critic, designer, and planner from routing.jsonc",
+        roles: ["critic", "designer", "planner"],
         routingConfig,
         commandRunner: mockRunner,
         db,
@@ -903,7 +902,7 @@ Hope this helps!
       assert.equal(capturedHarnesses.length, 3);
       assert.deepEqual(
         capturedHarnesses.map((c) => c.role),
-        ["critic", "architect", "planner"]
+        ["critic", "designer", "planner"]
       );
       assert.deepEqual(
         capturedHarnesses.map((c) => c.harness),
@@ -1381,7 +1380,7 @@ rl.on("line", (line) => {
       assert.equal(r2Expanded.includes("SECRET_TOKEN"), false);
       assert.equal(r2Expanded.includes("outside.ts"), false);
 
-      // 3. Per-role review lenses are distinct for critic vs architect
+      // 3. Per-role review lenses are distinct for critic vs designer
       const promptsByRole = new Map<string, string>();
       const roleRunner: CommandRunner = {
         async run(_cmd, args, opts) {
@@ -1411,7 +1410,7 @@ rl.on("line", (line) => {
         files: ["src/large.ts"],
         reviewerRoutes: [
           { harness: "codex", model: "gpt-6-luna", role: "critic" },
-          { harness: "opencode", model: "z-ai/glm-5.3-flash", role: "architect" },
+          { harness: "opencode", model: "z-ai/glm-5.3-flash", role: "designer" },
         ],
         commandRunner: roleRunner,
         db,
@@ -1419,8 +1418,8 @@ rl.on("line", (line) => {
 
       assert.equal(roleRes.verdict, "APPROVE");
       assert.ok(promptsByRole.get("critic")?.includes("## Role-Specific Review Lens (critic)"));
-      assert.ok(promptsByRole.get("architect")?.includes("## Role-Specific Review Lens (architect)"));
-      assert.notEqual(promptsByRole.get("critic"), promptsByRole.get("architect"));
+      assert.ok(promptsByRole.get("designer")?.includes("## Role-Specific Review Lens (designer)"));
+      assert.notEqual(promptsByRole.get("critic"), promptsByRole.get("designer"));
     });
   });
 });

@@ -3,7 +3,7 @@
  *
  * Handles `asd plan create|get|update|sync_from_md` and exports the canonical
  * `PLAN_SCHEMA_DEFINITION` (used by `asd plan schema`) plus static plan
- * validation helpers (`detectRoleCategoryWarnings`, `findOverlappingLightTargetFiles`).
+ * validation helpers (`findOverlappingLightTargetFiles`).
  */
 
 import * as fs from "node:fs";
@@ -25,12 +25,10 @@ import {
 } from "../core/session-tracker.ts";
 import {
   AGENT_ROLES,
-  DIFFICULTY_TIERS,
-  DOMAIN_CATEGORIES,
+  normalizeAgentRole,
   type AgentRole,
   type AsdPlanInput,
   type AsdPlanOutput,
-  type DifficultyTier,
   type HarnessId,
   type MainSessionMeta,
   type SessionPhase,
@@ -90,18 +88,7 @@ export const PLAN_SCHEMA_DEFINITION = {
             type: "string",
             enum: [...AGENT_ROLES],
             description:
-              "5 core roles. Specialist roles (planner/architect/scout/critic) take Tier 2 precedence and ignore domain category.",
-          },
-          category: {
-            type: "string",
-            enum: [...DOMAIN_CATEGORIES],
-            description:
-              "Domain routing category (applied in Tier 3 only when role === 'worker').",
-          },
-          difficulty: {
-            type: "string",
-            enum: [...DIFFICULTY_TIERS],
-            description: "Tier 4 difficulty routing for worker + general tasks.",
+              "Specialist role whose routing entry in routing.jsonc is used. Roles: planner (planning & arbitration), worker (general implementation), scout (read-only exploration), critic (adversarial review), designer (UI/visual implementation), researcher (research & long-context analysis).",
           },
           dependsOn: { type: "array", items: { type: "string" } },
           targetFiles: {
@@ -118,7 +105,7 @@ export const PLAN_SCHEMA_DEFINITION = {
   },
   required: ["tasks"],
   routingNotes: [
-    "Domain categories (visual-ui, design, research, writing) activate Tier 3 routing ONLY when role === 'worker'.",
+    "Routing is single-axis: the task's `role` selects routing.jsonc `agents.<role>`; unknown roles fall back to `agents.worker`.",
     "Same-turn LIGHT tasks should either run sequentially or declare strictly disjoint targetFiles.",
   ],
 } as const;
@@ -149,8 +136,6 @@ export function formatTaskForOutput(t: TaskRow) {
     title: t.title,
     track: t.track as TaskTrack,
     role: t.role as AgentRole,
-    category: t.category,
-    difficulty: t.difficulty as DifficultyTier,
     status: t.status as TaskStatus,
     assignedHarness: (t.assigned_harness as HarnessId) ?? undefined,
     assignedModel: t.assigned_model ?? undefined,
@@ -182,26 +167,6 @@ function patternsOverlap(a: string, b: string): boolean {
   if (pa.toLowerCase() === pb.toLowerCase()) return true;
   if (isPathAllowed(pa, [pb]) || isPathAllowed(pb, [pa])) return true;
   return false;
-}
-
-/**
- * Detects specialist tasks (role !== "worker") that also specify a non-general
- * domain category, warning that Tier 2 specialist routing takes precedence.
- */
-export function detectRoleCategoryWarnings(
-  tasks: Array<{ taskId: string; role?: string; category?: string }>
-): string[] {
-  const warnings: string[] = [];
-  for (const t of tasks) {
-    const role = (t.role || "worker").trim().toLowerCase();
-    const category = (t.category || "general").trim().toLowerCase();
-    if (role !== "worker" && category !== "general") {
-      warnings.push(
-        `Task ${t.taskId}: specialist role '${role}' takes Tier 2 precedence over category '${category}' (category is ignored for non-worker roles; use role='worker' if you intend Tier 3 domain routing).`
-      );
-    }
-  }
-  return warnings;
 }
 
 /**
@@ -351,9 +316,7 @@ export async function executePlan(
           turn,
           title: t.title,
           track: normalizeTrack(t.track) ?? defaultTrack,
-          role: (t.role || t.agent) as AgentRole | undefined,
-          category: t.category,
-          difficulty: t.difficulty,
+          role: normalizeAgentRole(t.role || t.agent) ?? (t.role || t.agent ? (t.role || t.agent) as AgentRole : undefined),
           dependsOn: t.dependsOn,
           targetFiles: t.targetFiles || t.allowedFiles || [],
           contextHint: t.contextHint,
@@ -362,7 +325,6 @@ export async function executePlan(
         };
       });
 
-      warnings.push(...detectRoleCategoryWarnings(normalizedTasks));
       ctx.db.upsertTasks(sessionId, normalizedTasks);
 
       const autoMemo = (

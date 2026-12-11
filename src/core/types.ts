@@ -30,44 +30,51 @@ function readPackageVersion(): string {
 export const ASD_VERSION: string = readPackageVersion();
 
 // ============================================================================
-// Agent Roles (5 standard roles)
+// Agent Roles (6 canonical roles)
 // ============================================================================
 
 export const AGENT_ROLES = [
   "planner",
-  "architect",
   "worker",
   "scout",
   "critic",
+  "designer",
+  "researcher",
 ] as const;
 
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
-// ============================================================================
-// Domain Categories (4 categories + design)
-// ============================================================================
+const ROLE_ALIASES: Record<string, AgentRole> = {
+  director: "planner",
+  analyst: "planner",
+  architect: "planner",
+  arbiter: "planner",
+  builder: "worker",
+  verifier: "scout",
+  designer: "designer",
+  researcher: "researcher",
+  // Legacy category names fold onto their replacement roles.
+  "visual-ui": "designer",
+  design: "designer",
+  research: "researcher",
+  writing: "researcher",
+};
 
-export const DOMAIN_CATEGORIES = [
-  "visual-ui",
-  "design",
-  "research",
-  "writing",
-  "general",
-] as const;
-
-export type DomainCategory = (typeof DOMAIN_CATEGORIES)[number];
-
-// ============================================================================
-// Difficulty Tiers (3 tiers)
-// ============================================================================
-
-export const DIFFICULTY_TIERS = [
-  "low",
-  "medium",
-  "high",
-] as const;
-
-export type DifficultyTier = (typeof DIFFICULTY_TIERS)[number];
+export function normalizeAgentRole(role?: string | null): AgentRole | undefined {
+  if (!role) return undefined;
+  const r = role.toLowerCase().trim();
+  if (
+    r === "planner" ||
+    r === "worker" ||
+    r === "scout" ||
+    r === "critic" ||
+    r === "designer" ||
+    r === "researcher"
+  ) {
+    return r;
+  }
+  return ROLE_ALIASES[r];
+}
 
 // ============================================================================
 // Harness & Track Types
@@ -256,7 +263,8 @@ export type LightSubagentRoleValue =
 
 export interface LightSubagentHarnessConfig {
   planner?: LightSubagentRoleValue;
-  architect?: LightSubagentRoleValue;
+  designer?: LightSubagentRoleValue;
+  researcher?: LightSubagentRoleValue;
   worker?: LightSubagentRoleValue;
   scout?: LightSubagentRoleValue;
   critic?: LightSubagentRoleValue;
@@ -270,16 +278,18 @@ export type LightSubagentsConfig = Partial<
 >;
 
 export interface HeavyRoutingSection {
-  agents?: Record<AgentRole, RouteEntry>;
+  /** @deprecated Legacy wrapper kept so old config files still parse. */
+  agents?: Record<string, RouteEntry>;
+  /** @deprecated Ignored since category routing was removed. */
   categories?: Record<string, RouteEntry>;
 }
 
 export interface RoutingConfig {
   _asdVersion: string;
   lightSubagents?: LightSubagentsConfig;
+  /** @deprecated Legacy wrapper kept so old config files still parse. */
   heavyRouting?: HeavyRoutingSection;
-  agents: Record<AgentRole, RouteEntry>;
-  categories: Record<string, RouteEntry>;
+  agents: Record<string, RouteEntry>;
 }
 
 // ============================================================================
@@ -304,8 +314,6 @@ export interface AsdPlanInput {
     title: string;
     track?: TaskTrack;
     role?: AgentRole;
-    category?: string;
-    difficulty?: DifficultyTier;
     dependsOn?: string[];
     targetFiles: string[];
     contextHint?: string;
@@ -324,8 +332,6 @@ export interface AsdPlanOutput {
     title: string;
     track: TaskTrack;
     role: AgentRole;
-    category: string;
-    difficulty: DifficultyTier;
     status: TaskStatus;
     assignedHarness?: HarnessId;
     assignedModel?: string;

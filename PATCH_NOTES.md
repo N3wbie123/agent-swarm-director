@@ -6,7 +6,18 @@ Complete chronological patch history for **Agent Swarm Director (ASD v2.7.0)**, 
 
 ---
 
-## 0. Pure Zero-Dependency ACP Engine & Async OpenCode Orchestration (v2.7.0)
+## 0.1 Single-Axis Role Routing: 6 Core Roles, Categories & Difficulty Tiers Removed (Unreleased)
+
+- **Roster consolidation to 6 roles (`src/core/types.ts`)**: `AGENT_ROLES` is now `planner`, `worker`, `scout`, `critic`, `designer`, `researcher`. The `architect` role was absorbed into `planner` (planning + debate arbitration), and the former domain categories became first-class roles: `visual-ui`/`design` → `designer`, `research`/`writing` → `researcher`. New presets `presets/agents/designer.md` and `presets/agents/researcher.md`; `presets/agents/architect.md` removed and its arbiter contract merged into `planner.md`. `LEGACY_REMOVED_ROLES` now cleans up stale installed `asd-architect.md` files on sync.
+- **Category & difficulty routing axes removed (`src/core/router.ts`, `src/core/types.ts`)**: Routing is single-axis (explicit pin → `agents.<role>` → `agents.worker` fallback). The `categories` block (`visual-ui`/`design`/`research`/`writing`/`general`, `low`/`medium`/`high`) and `normalizeDifficultyTier`/`REGISTERED_DOMAIN_CATEGORIES`/`SPECIALIST_ROLES` were deleted; task schema no longer accepts `category`/`difficulty`. Legacy `routing.jsonc` files keep working: `normalizeRoutingConfigObject` folds `agents.architect` → `planner` and `categories.visual-ui|design` → `designer`, `categories.research|writing` → `researcher`, and folds legacy `lightSubagents.architect` keys; remaining `categories` blocks are ignored.
+- **Role alias normalization moved to `src/core/types.ts`**: `normalizeAgentRole` (now including `architect` → `planner` and legacy category aliases) is the single source of truth, re-exported from `router.ts`; `parsePlanMd` and `asd plan` task ingestion now fold legacy role names (`builder` → `worker`, `verifier` → `scout`, `architect` → `planner`) so old PLAN.md files keep parsing.
+- **Debate defaults**: `DEFAULT_DEBATE_ROLE_CYCLE` is now `critic → planner → worker → scout → designer → researcher`; the default 2-reviewer selection is `critic` + `planner` (planner is the binding arbiter). Per-role debate lenses added for `designer`/`researcher`; escalation Attempt 3 now upgrades to the `planner` route.
+- **DB & UI cleanup (`src/core/db.ts`, `src/cli/dashboard.ts`)**: The `tasks.category`/`tasks.difficulty` columns are dropped via a guarded `ALTER TABLE ... DROP COLUMN` migration (non-fatal on older SQLite builds); PLAN.md no longer renders `Cat:`/`Diff:` segments (legacy lines still parse); the dashboard routing editor only edits the 6 agents and task rows display role-only metadata.
+- **Docs & presets**: `presets/default-routing.jsonc` rewritten (6 `lightSubagents` role keys per harness + 6 `agents` entries, no `categories`), ROUTING_GUIDE/README/PROJECT_STATUS (EN/KO) updated, all `asd-*` skills updated (`{{LIGHT_ARCHITECT_MODEL}}` placeholders removed, `asd-planner` is the LIGHT-mode arbiter).
+
+---
+
+## 0.2 Pure Zero-Dependency ACP Engine & Async OpenCode Orchestration (v2.7.0)
 
 ### `v2.7.0` — Hybrid ACP v1/v2 Client, OpenCode V2 First-Class Support, Debate Engine Hardening & Core Upgrades
 - **Zero-Dependency ACP Client (`src/core/acp-types.ts`, `src/core/acp-client.ts`)**: Added pure Node.js stdio JSON-RPC 2.0 ACP v1 client with ACP v2 draft compatibility, bidirectional `session/request_permission` security enforcement via `policy.ts`, in-place `session/load` stall recovery, and automatic catalog-aware model ID mapping (`resolveBestAcpModelId` across OpenCode provider-prefixed IDs, Antigravity tiers, and Cursor bracketed model IDs).

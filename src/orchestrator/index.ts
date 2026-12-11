@@ -46,7 +46,6 @@ import {
 } from "./dispatch-handler.ts";
 import {
   PLAN_SCHEMA_DEFINITION,
-  detectRoleCategoryWarnings,
   executePlan,
   findOverlappingLightTargetFiles,
   formatTaskForOutput,
@@ -67,7 +66,6 @@ export {
   VERIFY_SCHEMA_DEFINITION,
   appendCrossScopeSummaryToBoard,
   buildEscalationHint,
-  detectRoleCategoryWarnings,
   findOverlappingLightTargetFiles,
   formatTaskForOutput,
   parseSubagentReport,

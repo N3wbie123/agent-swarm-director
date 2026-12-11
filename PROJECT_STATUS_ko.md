@@ -39,16 +39,16 @@ asd-multiagent/
 │   ├── ACP_ROADMAP.md / _ko.md                # ACP v1/v2 하이브리드 아키텍처 및 추후 GUI 연동 체크리스트
 │   └── OPENCODE_V1_V2_MIGRATION_PLAN.md / _ko.md # OpenCode V2 정식 지원 정책 및 동결 V1 제거 계획
 ├── presets/
-│   ├── default-routing.jsonc    # 기본 lightSubagents + agents/categories 라우팅 및 다중 폴백 체인
+│   ├── default-routing.jsonc    # 기본 lightSubagents + role-only agents 라우팅 및 다중 폴백 체인
 │   ├── default-mcp.jsonc        # Gap-filling 외부 MCP 서버 카탈로그
-│   └── agents/                  # 5대 전문 역할 페르소나 템플릿 (planner, architect, worker, scout, critic)
+│   └── agents/                  # 6대 전문 역할 페르소나 템플릿 (planner, worker, scout, critic, designer, researcher)
 ├── scripts/
 │   ├── run-tests.mjs            # 임시 ASD_HOME_DIR 격리 기반 전체/개별 테스트 실행기
 │   └── eval-trajectory.ts       # 결정론적 오프라인 3트랙(DIRECT/LIGHT/HEAVY) 궤적 벤치마크
 ├── src/
 │   ├── index.ts                 # 외부 라이브러리(ASD-Nexus 등) 연동을 위한 통합 Public SDK 엔트리포인트
 │   ├── core/                    # 코어 오케스트레이션 엔진 (어댑터 의존성 0)
-│   │   ├── types.ts             # 전체 상수/타입(5대 하네스, 5대 역할, 3트랙 DIRECT/LIGHT/HEAVY, 스키마)
+│   │   ├── types.ts             # 전체 상수/타입(5대 하네스, 6대 역할, 3트랙 DIRECT/LIGHT/HEAVY, 스키마)
 │   │   ├── acp-types.ts         # ACP v1/v2 JSON-RPC 프로토콜 타입 및 정규화 이벤트 정의
 │   │   ├── acp-client.ts        # 무의존성 ACP stdio 클라이언트(AcpStdioClient), 준비 상태 탐색, 권한 가드, 카탈로그 모델 매퍼
 │   │   ├── opencode-profile.ts  # OpenCode V2(2.x 정식) vs 레거시 V1(1.x 동결) 감지 및 기능 프로파일
@@ -57,7 +57,7 @@ asd-multiagent/
 │   │   ├── session-tracker.ts   # 프로젝트 탐색, 5대 하네스 세션 추적, 승격/하강, buildSpawnSpec 단일 명령 빌더
 │   │   ├── drivers.ts           # 멀티 드라이버 소유권(session_drivers), 0-Token 브리핑, 상주 ACP 풀·스트리밍 턴 실행기
 │   │   ├── transcripts.ts       # 5대 하네스 로컬 대화 기록 탐색(OpenCode V2 session_v2, Codex .jsonl.zst 포함) 및 4분류 파서
-│   │   ├── router.ts            # 4단계 모델 라우팅, 미설치 하네스 필터링, excludedFamilies 다양성 선택, 상한 제한 runWithFallbacks
+│   │   ├── router.ts            # 2단계 역할 라우팅, 미설치 하네스 필터링, excludedFamilies 다양성 선택, 상한 제한 runWithFallbacks
 │   │   ├── spawner.ts           # 서브에이전트 프로세스 스폰, 시크릿 마스킹 로깅, 프로세스 트리 종료, 아티팩트 마감
 │   │   ├── workspace.ts         # Git 베이스라인 보호, DIRECT/LIGHT 체크포인트/롤백, HEAVY 워크트리 및 뮤텍스 병합
 │   │   ├── file-lock.ts         # 크로스 프로세스 권고 파일 락 공용 구현 (merge.lock·cli-recent.lock)
@@ -138,9 +138,7 @@ ASD v2.4.0은 프로젝트 폴더 오염을 막고 멀티 프로젝트·멀티 �
 - **주요 상수 및 유니온 타입**:
   - [`ASD_VERSION`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L11) (`"2.7.0"`): 패키지 및 설정 버전 상수.
   - [`HARNESS_IDS`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L17-L23) / `HarnessId`: `"claude-code" | "opencode" | "codex" | "antigravity" | "cursor"`.
-  - [`AGENT_ROLES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L31-L37) / `AgentRole`: 5대 핵심 역할 (`"planner" | "architect" | "worker" | "scout" | "critic"`).
-  - [`TASK_CATEGORIES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L42-L48) / `TaskCategory`: `"visual-ui" | "design" | "research" | "writing" | "general"`.
-  - [`DIFFICULTY_TIERS`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L53-L57) / `DifficultyTier`: `"low" | "medium" | "high"`.
+  - [`AGENT_ROLES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L30-L40) / `AgentRole`: 6대 핵심 역할 (`"planner" | "worker" | "scout" | "critic" | "designer" | "researcher"`). 역할 단일 축 라우팅이며, 레거시 category/difficulty 티어는 제거되었습니다.
   - [`TASK_TRACKS`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L61) / `TaskTrack`: `"DIRECT" | "LIGHT" | "HEAVY"`.
   - [`TASK_STATUSES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L65-L73) / `TaskStatus`: `"pending" | "running" | "verifying" | "awaiting_approval" | "done" | "escalated" | "failed" | "merge_conflict"`.
   - [`SESSION_PHASES`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/types.ts#L77) / `SessionPhase`: `"planning" | "running" | "paused" | "done"`.
@@ -202,10 +200,10 @@ Node.js 내장 `node:sqlite` (`DatabaseSync`)를 사용하여 `~/.asd/state/core
   - **Cursor**: 평문 로컬 트랜스크립트를 제공하지 않으므로 `{ unsupported: true, messages: [] }`를 안전하게 반환합니다.
 
 #### ⑦ [`src/core/router.ts`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts)
-태스크의 역할·카테고리·난이도에 따라 최적의 하네스와 모델을 배정하고 장애 시 폴백 체인을 구동합니다.
-- [`resolveRoute(req, config)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L295-L420): 4단계 우선순위(① 명시적 핀 고정 → ② 5대 에이전트 역할 매칭 → ③ 도메인 카테고리 매칭 → ④ 난이도 매칭)로 라우팅을 결정합니다. 단일 하네스 고정(`pinnedHarness`) 시 `fallbacks`에서 해당 하네스의 지정 모델을 자동 탐색합니다.
+태스크의 역할(단일 축 라우팅)에 따라 최적의 하네스와 모델을 배정하고 장애 시 폴백 체인을 구동합니다.
+- [`resolveRoute(req, config)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L295-L420): 2단계 우선순위(① 명시적 핀 고정 → ② `agents` 역할 매칭, 미스 시 `agents.worker`로 폴백)로 라우팅을 결정합니다. 단일 하네스 고정(`pinnedHarness`) 시 `fallbacks`에서 해당 하네스의 지정 모델을 자동 탐색합니다.
 - [`resolveFallback(currentDecision, attemptIndex)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L425-L465) & [`runWithFallbacks(initialDecision, runner)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L495-L580): 쿼터 초과(`429`, `quota exceeded`), 네트워크 오류, 비정상 종료 시 설정된 `fallbacks` 체인을 순서대로 자동 순회합니다.
-- [`escalateTaskRoute(req, config, attempt)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L470-L492): 검증이 2회 이상 실패한 태스크를 상위 `architect` 역할 및 `high` 난이도 모델로 자동 에스컬레이션합니다.
+- [`escalateTaskRoute(req, config, attempt)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L470-L492): 검증이 2회 이상 실패한 태스크를 `planner` 라우트로 자동 에스컬레이션합니다.
 - [`selectDiverseReviewer(primaryHarness, primaryModel, config, exclude?)`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/router.ts#L585-L650): 적대적 토론 시 메인 모델과 다른 모델 패밀리(`claude` vs `gpt` vs `gemini` vs `glm`)를 우선 선택하여 확증 편향을 방지합니다.
 
 #### ⑧ [`src/core/spawner.ts`](file:///C:/Users/yjsjs0987/Desktop/Projects/asd-multiagent/src/core/spawner.ts)

@@ -23,19 +23,12 @@ import type {
   TaskInput,
   TaskRow,
 } from "./db.ts";
-import type {
-  AgentRole,
-  DifficultyTier,
-  TaskStatus,
-  TaskTrack,
-} from "./types.ts";
+import { normalizeAgentRole, type AgentRole, type TaskStatus, type TaskTrack } from "./types.ts";
 
-// ============================================================================
-// Standard Regex for PLAN.md task line
-// ============================================================================
-
+// TASK_LINE_REGEX tolerates the legacy `| Cat: <x> | Diff: <y>` segment between
+// Role and Files so older PLAN.md files keep matching. New plans omit it.
 export const TASK_LINE_REGEX =
-  /^- \[([ x~])\] \*\*(T(?:-)?(\d+)(?:\.\d+|-\d+)?)\*\* \[(?:Turn:\s*(\d+)\s*\|\s*)?Track:\s*(DIRECT|LIGHT|HEAVY)\s*\|\s*Role:\s*([a-z]+)\s*\|\s*Cat:\s*([a-z-]+)\s*\|\s*Diff:\s*([a-z]+)(?:\s*\|\s*Files:\s*([^\]]*))?\]:\s*(.+?)(?:\s*\(Files:\s*([^|)]*?)(?:\s*\|\s*Hint:\s*([^)]*))?\))?$/;
+  /^- \[([ x~])\] \*\*(T(?:-)?(\d+)(?:\.\d+|-\d+)?)\*\* \[(?:Turn:\s*(\d+)\s*\|\s*)?Track:\s*(DIRECT|LIGHT|HEAVY)\s*\|\s*Role:\s*([a-z-]+)(?:\s*\|\s*Cat:\s*[a-z-]+\s*\|\s*Diff:\s*[a-z]+)?(?:\s*\|\s*Files:\s*([^\]]*))?\]:\s*(.+?)(?:\s*\(Files:\s*([^|)]*?)(?:\s*\|\s*Hint:\s*([^)]*))?\))?$/;
 
 // ============================================================================
 // Parsed Task Interface
@@ -47,8 +40,6 @@ export interface ParsedPlanTask {
   title: string;
   track: TaskTrack;
   role: AgentRole;
-  category: string;
-  difficulty: DifficultyTier;
   status: TaskStatus;
   targetFiles: string[];
   contextHint: string | null;
@@ -93,7 +84,7 @@ export function atomicWriteFileSync(filePath: string, content: string): void {
 
 /**
  * Renders .asd/PLAN.md using ARCHITECTURE_PLAN.md inline format:
- * `- [ ] **T1.1** [Track: LIGHT | Role: worker | Cat: general | Diff: medium]: <title> (Files: ... | Hint: ...)`
+ * `- [ ] **T1.1** [Track: LIGHT | Role: worker]: <title> (Files: ... | Hint: ...)`
  * grouped under `## Turn <N>` headings, with optional indented `- Acceptance: ...` and `- DependsOn: ...`
  * lines when present so DB round-trips never lose turn, acceptance, or depends_on.
  *
@@ -174,8 +165,6 @@ export function renderPlanMd(
 
       const track = t.track ?? "LIGHT";
       const role = t.role ?? "worker";
-      const category = t.category ?? "general";
-      const difficulty = t.difficulty ?? "medium";
       const title = String(t.title ?? "").replace(/\s*\r?\n\s*/g, " ").trim();
 
       // Extract target files
@@ -197,7 +186,7 @@ export function renderPlanMd(
         ("verifyCmd" in t ? t.verifyCmd : (t as TaskRow).verify_cmd) ?? null;
 
       lines.push(
-        `- [${marker}] **${taskId}** [Track: ${track} | Role: ${role} | Cat: ${category} | Diff: ${difficulty}]: ${title}`
+        `- [${marker}] **${taskId}** [Track: ${track} | Role: ${role}]: ${title}`
       );
 
       if (files.length > 0) {
@@ -451,8 +440,6 @@ export function parsePlanMd(markdownText: string): ParsedPlanTask[] {
 
       let track: TaskTrack = "LIGHT";
       let role: AgentRole = "worker";
-      let category = "general";
-      let difficulty: DifficultyTier = "medium";
       let bracketFiles: string[] = [];
 
       for (const part of bracketContent.split("|")) {
@@ -472,11 +459,11 @@ export function parsePlanMd(markdownText: string): ParsedPlanTask[] {
                 ? "DIRECT"
                 : "LIGHT";
         } else if (key === "role") {
-          role = val.toLowerCase() as AgentRole;
+          role = (normalizeAgentRole(val) ?? val.toLowerCase()) as AgentRole;
         } else if (key === "cat" || key === "category") {
-          category = val.toLowerCase();
+          // legacy field — accepted and ignored
         } else if (key === "diff" || key === "difficulty") {
-          difficulty = val.toLowerCase() as DifficultyTier;
+          // legacy field — accepted and ignored
         } else if (key === "files") {
           bracketFiles = val
             .split(",")
@@ -506,8 +493,6 @@ export function parsePlanMd(markdownText: string): ParsedPlanTask[] {
         title,
         track,
         role,
-        category,
-        difficulty,
         status,
         targetFiles,
         contextHint,
@@ -586,8 +571,6 @@ export function syncPlanFromMd(
         title: parsed.title,
         track: parsed.track,
         role: parsed.role,
-        category: parsed.category,
-        difficulty: parsed.difficulty,
         dependsOn: parsed.dependsOn,
         targetFiles: parsed.targetFiles,
         contextHint: parsed.contextHint,
@@ -1009,12 +992,10 @@ export function renderSessionSummaryMd(
     const turn = t.turn ?? 1;
     const track = t.track ?? "LIGHT";
     const role = t.role ?? "worker";
-    const category = t.category ?? "general";
-    const difficulty = t.difficulty ?? "medium";
 
     lines.push(`### ${taskId}: ${t.title}`);
     lines.push(
-      `- **Turn**: ${turn} | **Track**: ${track} | **Role**: ${role} | **Category**: ${category} | **Difficulty**: ${difficulty}`
+      `- **Turn**: ${turn} | **Track**: ${track} | **Role**: ${role}`
     );
     lines.push(`- **Status**: ${status}`);
 

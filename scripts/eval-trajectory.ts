@@ -30,8 +30,7 @@ export interface EvalScenario {
   id: string;
   title: string;
   recommendedTrack: TaskTrack;
-  category: "general" | "visual-ui" | "design" | "writing";
-  difficulty: "low" | "medium" | "high";
+  role: "worker" | "designer" | "researcher" | "critic" | "planner" | "scout";
   files: string[];
   simulatedRetriesByTrack: Record<TaskTrack, number>;
   simulatedTelemetryByTrack: Record<TaskTrack, TaskTelemetry>;
@@ -70,8 +69,7 @@ export const DEFAULT_EVAL_SCENARIOS: EvalScenario[] = [
     id: "S1-typo-fix",
     title: "1-file typo and constant fix",
     recommendedTrack: "DIRECT",
-    category: "general",
-    difficulty: "low",
+    role: "worker",
     files: ["src/constants.ts"],
     simulatedRetriesByTrack: { DIRECT: 0, LIGHT: 0, HEAVY: 0 },
     simulatedTelemetryByTrack: {
@@ -84,8 +82,7 @@ export const DEFAULT_EVAL_SCENARIOS: EvalScenario[] = [
     id: "S2-two-file-refactor",
     title: "2-file sequential helper extraction",
     recommendedTrack: "DIRECT",
-    category: "general",
-    difficulty: "low",
+    role: "worker",
     files: ["src/utils.ts", "src/service.ts"],
     simulatedRetriesByTrack: { DIRECT: 0, LIGHT: 0, HEAVY: 0 },
     simulatedTelemetryByTrack: {
@@ -98,8 +95,7 @@ export const DEFAULT_EVAL_SCENARIOS: EvalScenario[] = [
     id: "S3-bugfix-retry",
     title: "Localized bugfix requiring 1 verification retry",
     recommendedTrack: "LIGHT",
-    category: "general",
-    difficulty: "medium",
+    role: "worker",
     files: ["src/parser.ts", "tests/parser.test.ts"],
     simulatedRetriesByTrack: { DIRECT: 1, LIGHT: 1, HEAVY: 0 },
     simulatedTelemetryByTrack: {
@@ -112,8 +108,7 @@ export const DEFAULT_EVAL_SCENARIOS: EvalScenario[] = [
     id: "S4-disjoint-feature",
     title: "Multi-module feature across disjoint files",
     recommendedTrack: "HEAVY",
-    category: "general",
-    difficulty: "medium",
+    role: "worker",
     files: ["src/module-a.ts", "src/module-b.ts"],
     simulatedRetriesByTrack: { DIRECT: 1, LIGHT: 0, HEAVY: 0 },
     simulatedTelemetryByTrack: {
@@ -126,8 +121,7 @@ export const DEFAULT_EVAL_SCENARIOS: EvalScenario[] = [
     id: "S5-ui-backend-split",
     title: "Separated UI component and backend endpoint",
     recommendedTrack: "HEAVY",
-    category: "visual-ui",
-    difficulty: "medium",
+    role: "designer",
     files: ["src/ui/panel.ts", "src/api/panel.ts"],
     simulatedRetriesByTrack: { DIRECT: 1, LIGHT: 1, HEAVY: 0 },
     simulatedTelemetryByTrack: {
@@ -140,8 +134,7 @@ export const DEFAULT_EVAL_SCENARIOS: EvalScenario[] = [
     id: "S6-arch-security",
     title: "Cross-cutting security boundary hardening",
     recommendedTrack: "HEAVY",
-    category: "design",
-    difficulty: "high",
+    role: "designer",
     files: ["src/security/guard.ts", "tests/guard.test.ts"],
     simulatedRetriesByTrack: { DIRECT: 2, LIGHT: 1, HEAVY: 0 },
     simulatedTelemetryByTrack: {
@@ -221,9 +214,7 @@ async function runSingleOfflineEval(
           turn: 1,
           title: scenario.title,
           track,
-          role: "worker",
-          category: scenario.category,
-          difficulty: scenario.difficulty,
+          role: scenario.role,
           targetFiles: scenario.files,
           verifyCmd: 'node -e "process.exit(0)"',
         },

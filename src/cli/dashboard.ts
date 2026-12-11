@@ -585,9 +585,8 @@ function renderDashboardHtml(
         routingGlobalFallback: "현재 상태: 글로벌 설정 사용 중 (저장 시 .asd/routing.jsonc 생성)",
         btnSaveRouting: "💾 프로젝트에 저장",
         btnResetRouting: "↺ 글로벌 기본값 복원",
-        routingAgentsHeader: "코어 에이전트 5종 (Agents)",
-        routingCategoriesHeader: "난이도 3단계 & 도메인 카테고리 (Categories)",
-        colKey: "대상 (Role / Category)",
+        routingAgentsHeader: "코어 에이전트 6종 (Agents)",
+        colKey: "대상 (Role)",
         colPrimaryHarness: "1순위 하네스",
         colPrimaryModel: "1순위 모델 (클릭·검색)",
         colEffort: "추론 강도 (Effort)",
@@ -662,9 +661,8 @@ function renderDashboardHtml(
         routingGlobalFallback: "Scope: Inheriting Global Config (Saving creates .asd/routing.jsonc)",
         btnSaveRouting: "💾 Save to Project",
         btnResetRouting: "↺ Reset to Global",
-        routingAgentsHeader: "5 Core Agents",
-        routingCategoriesHeader: "3 Difficulty Tiers & Domain Categories",
-        colKey: "Role / Category",
+        routingAgentsHeader: "6 Core Agents",
+        colKey: "Role",
         colPrimaryHarness: "Primary Harness",
         colPrimaryModel: "Primary Model (Search)",
         colEffort: "Thinking Effort",
@@ -1075,19 +1073,6 @@ function renderDashboardHtml(
           </thead>
           <tbody>\${renderRoutingRows("agents", cfg.agents)}</tbody>
         </table>
-        <div class="meta-bar" style="margin-top:14px;font-weight:700;color:var(--accent);">\${esc(t.routingCategoriesHeader)}</div>
-        <table class="routing-table">
-          <thead>
-            <tr>
-              <th>\${esc(t.colKey)}</th>
-              <th>\${esc(t.colPrimaryHarness)}</th>
-              <th>\${esc(t.colPrimaryModel)}</th>
-              <th>\${esc(t.colEffort)}</th>
-              <th>\${esc(t.colFallbacks)}</th>
-            </tr>
-          </thead>
-          <tbody>\${renderRoutingRows("categories", cfg.categories)}</tbody>
-        </table>
       \`;
       routingEditorRendered = true;
     }
@@ -1120,8 +1105,7 @@ function renderDashboardHtml(
         ...(latestState.routingConfig.lightSubagents
           ? { lightSubagents: latestState.routingConfig.lightSubagents }
           : {}),
-        agents: {},
-        categories: {}
+        agents: {}
       };
       const rows = document.querySelectorAll("#routingEditorBody tr[data-rt-section]");
       rows.forEach(tr => {
@@ -1154,7 +1138,6 @@ function renderDashboardHtml(
           fallbacks
         };
         if (sec === "agents") nextCfg.agents[key] = entry;
-        else nextCfg.categories[key] = entry;
       });
 
       const saveBtn = document.getElementById("btnSaveRouting");
@@ -1375,7 +1358,7 @@ function renderDashboardHtml(
               <span class="badge st-\${esc(task.status)}">\${esc(statusText)}</span>
             </div>
             <div class="meta-bar" style="margin-top:4px;">
-              Turn \${task.turn} | Track: <strong>\${esc(task.track)}</strong> | Role: <strong>\${esc(task.role)}</strong> | Cat: <strong>\${esc(task.category || 'general')}</strong> | Diff: <strong>\${esc(task.difficulty || 'medium')}</strong>\${task.track === 'LIGHT' ? '' : ' | Harness: <strong>' + esc((task.assigned_harness || '-') + '/' + (task.assigned_model || 'pending')) + '</strong>'}
+              Turn \${task.turn} | Track: <strong>\${esc(task.track)}</strong> | Role: <strong>\${esc(task.role)}</strong>\${task.track === 'LIGHT' ? '' : ' | Harness: <strong>' + esc((task.assigned_harness || '-') + '/' + (task.assigned_model || 'pending')) + '</strong>'}
               \${task.commit_sha ? ' | Commit: <code>' + esc(task.commit_sha.slice(0, 8)) + '</code>' : ''}
             </div>
             <div class="meta-bar" style="margin-top:4px;"><strong>Target Files:</strong> \${targetBadges}</div>
@@ -1572,7 +1555,7 @@ function renderDashboardHtml(
                 <div>
                   <span class="badge st-\${esc(item.status)}">\${esc(statusText)}</span>
                   <strong>\${esc(item.task_id)}</strong>
-                  <span class="meta-bar">[Turn \${item.turn} | \${esc(item.track)} | \${esc(item.role)} | \${esc(item.category || 'general')} · \${esc(item.difficulty || 'medium')}]</span>
+                  <span class="meta-bar">[Turn \${item.turn} | \${esc(item.track)} | \${esc(item.role)}]</span>
                   <div>\${esc(item.title)}</div>
                 </div>
                 <div style="text-align:right" class="meta-bar">

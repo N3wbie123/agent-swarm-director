@@ -2,20 +2,33 @@
 // Bootstrapped to ~/.asd/routing.jsonc on first use; per-project
 // overrides live in <project>/.asd/routing.jsonc (1st priority).
 //
-// Role Split:
+// Role Split (6 roles, single routing axis):
+//   planner    — task decomposition, PLAN.md authoring, debate arbitration
+//   worker     — general implementation
+//   scout      — read-only exploration (cheap model)
+//   critic     — adversarial review / debate
+//   designer   — UI/visual implementation
+//   researcher — research & long-context analysis
+//
 // 1. "lightSubagents": Used in LIGHT mode (single-harness internal subagent delegation)
 //    and PreToolUse hook model overwrites to protect weekly model quotas.
-// 2. "agents" & "categories" (or "heavyRouting"): Used in HEAVY mode
-//    (external CLI parallel_spawn & cross-harness blind debate).
+// 2. "agents" (or legacy "heavyRouting"): Used in HEAVY mode
+//    (external CLI parallel_spawn & cross-harness blind debate). Routing is role-only;
+//    there is no separate category/difficulty axis.
+//
+// Legacy keys ("architect" -> planner, "writing"/"research" categories, etc.) are
+// folded onto the entries above automatically on load; legacy "categories" blocks
+// are ignored.
 {
   "_asdVersion": "2.7.0",
   "lightSubagents": {
     "antigravity": {
       "scout": { "model": "flash_lite", "fallbacks": ["flash"] },
       "worker": { "model": "flash", "fallbacks": ["flash_lite", "pro"] },
-      "planner": { "model": "flash", "fallbacks": ["pro"] },
-      "architect": { "model": "pro", "fallbacks": ["flash"] },
+      "planner": { "model": "pro", "fallbacks": ["flash"] },
       "critic": { "model": "pro", "fallbacks": ["flash"] },
+      "designer": { "model": "flash", "fallbacks": ["pro"] },
+      "researcher": { "model": "flash_lite", "fallbacks": ["flash"] },
       "defaultModel": "flash",
       "fallbacks": ["flash_lite"]
     },
@@ -23,8 +36,9 @@
       "scout": { "model": "haiku", "fallbacks": ["sonnet"] },
       "worker": { "model": "sonnet", "fallbacks": ["haiku", "opus"] },
       "planner": { "model": "sonnet", "fallbacks": ["opus"] },
-      "architect": { "model": "opus", "fallbacks": ["sonnet"] },
       "critic": { "model": "opus", "fallbacks": ["sonnet"] },
+      "designer": { "model": "sonnet", "fallbacks": ["haiku"] },
+      "researcher": { "model": "haiku", "fallbacks": ["sonnet"] },
       "defaultModel": "sonnet",
       "fallbacks": ["haiku"]
     },
@@ -32,8 +46,9 @@
       "scout": "z-ai/glm-5.3-flash",
       "worker": "z-ai/glm-5.3-flash",
       "planner": "z-ai/glm-5.3-flash",
-      "architect": "z-ai/glm-5.3-flash",
       "critic": "z-ai/glm-5.3-flash",
+      "designer": "z-ai/glm-5.3-flash",
+      "researcher": "z-ai/glm-5.3-flash",
       "defaultModel": "z-ai/glm-5.3-flash",
       "fallbacks": []
     },
@@ -48,15 +63,6 @@
   },
   "agents": {
     "planner": {
-      "harness": "claude-code",
-      "model": "claude-sonnet-5-5",
-      "modelFamily": "claude",
-      "fallbacks": [
-        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
-        { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
-      ]
-    },
-    "architect": {
       "harness": "claude-code",
       "model": "claude-opus-5-5",
       "modelFamily": "claude",
@@ -91,10 +97,8 @@
         { "harness": "claude-code", "model": "claude-opus-5-5", "modelFamily": "claude" },
         { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
       ]
-    }
-  },
-  "categories": {
-    "visual-ui": {
+    },
+    "designer": {
       "harness": "claude-code",
       "model": "claude-sonnet-5-5",
       "modelFamily": "claude",
@@ -103,67 +107,13 @@
         { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
       ]
     },
-    "design": {
-      "harness": "claude-code",
-      "model": "claude-sonnet-5-5",
-      "modelFamily": "claude",
-      "fallbacks": [
-        { "harness": "antigravity", "model": "gemini-4-carbon-high", "modelFamily": "gemini" },
-        { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
-      ]
-    },
-    "research": {
+    "researcher": {
       "harness": "opencode",
       "model": "deepseek-ai/deepseek-v4.1-flash",
       "modelFamily": "deepseek",
       "fallbacks": [
         { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
         { "harness": "claude-code", "model": "claude-sonnet-5-5", "modelFamily": "claude" }
-      ]
-    },
-    "writing": {
-      "harness": "codex",
-      "model": "gpt-6-luna",
-      "modelFamily": "gpt",
-      "fallbacks": [
-        { "harness": "claude-code", "model": "claude-sonnet-5-5", "modelFamily": "claude" },
-        { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
-      ]
-    },
-    "general": {
-      "harness": "opencode",
-      "model": "z-ai/glm-5.3-flash",
-      "modelFamily": "glm",
-      "fallbacks": [
-        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
-        { "harness": "antigravity", "model": "gemini-3.8-flash-medium", "modelFamily": "gemini" }
-      ]
-    },
-    "low": {
-      "harness": "antigravity",
-      "model": "gemini-3.8-flash-medium",
-      "modelFamily": "gemini",
-      "fallbacks": [
-        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
-        { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
-      ]
-    },
-    "medium": {
-      "harness": "opencode",
-      "model": "z-ai/glm-5.3-flash",
-      "modelFamily": "glm",
-      "fallbacks": [
-        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
-        { "harness": "claude-code", "model": "claude-sonnet-5-5", "modelFamily": "claude" }
-      ]
-    },
-    "high": {
-      "harness": "claude-code",
-      "model": "claude-sonnet-5-5",
-      "modelFamily": "claude",
-      "fallbacks": [
-        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
-        { "harness": "opencode", "model": "z-ai/glm-5.3-flash", "modelFamily": "glm" }
       ]
     }
   }

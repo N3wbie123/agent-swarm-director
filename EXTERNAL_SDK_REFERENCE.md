@@ -299,7 +299,7 @@ import * as dashboard from "agent-swarm-director/cli/dashboard";   // Local `asd
 
 | Module Path | Key Exported Functions & Classes |
 | :--- | :--- |
-| **`core/types`** | `ASD_VERSION` (`"2.7.0"` — derived at runtime from `package.json`), `HARNESS_IDS`, `AGENT_ROLES`, `TASK_CATEGORIES`, `DIFFICULTY_TIERS`, `TASK_TRACKS` (`"DIRECT" \| "LIGHT" \| "HEAVY"`), `TASK_STATUSES`, `SESSION_PHASES`, `DRIVER_SOURCES`, and all core TypeScript interfaces |
+| **`core/types`** | `ASD_VERSION` (`"2.7.0"` — derived at runtime from `package.json`), `HARNESS_IDS`, `AGENT_ROLES`, `TASK_TRACKS` (`"DIRECT" \| "LIGHT" \| "HEAVY"`), `TASK_STATUSES`, `SESSION_PHASES`, `DRIVER_SOURCES`, and all core TypeScript interfaces |
 | **`core/acp-types` & `core/acp-client`** *(v2.7.0)* | Zero-dependency ACP v1/v2 JSON-RPC stdio client: `AcpStdioClient`, `probeAcpCapability`, `executeAcpSubagentTurn`, `resolveBestAcpModelId`, `checkInteractivePermissionSafety` |
 | **`core/config`** | `resolveAsdPaths(root, home?)`, `resolveHomeDir(explicit?)`, `ensureProjectInitialized`, `loadRoutingConfig`, `loadMcpCatalog`, `checkForRemoteUpdate`, `computeProjectHash` |
 | **`core/opencode-profile`** *(v2.7.0)* | `detectOpenCodeProfile` — OpenCode V2 (`2.x`, first-class) vs Legacy V1 (`1.x`, frozen) capability detection |

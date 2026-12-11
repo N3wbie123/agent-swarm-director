@@ -6,7 +6,18 @@
 
 ---
 
-## 0. 무의존성 ACP 엔진 및 OpenCode 비동기 오케스트레이션 (v2.7.0)
+## 0.1 단일 축 역할 라우팅: 6대 핵심 역할, 카테고리·난이도 축 제거 (미출시)
+
+- **로스터 6역할 통합 (`src/core/types.ts`)**: `AGENT_ROLES`가 `planner`, `worker`, `scout`, `critic`, `designer`, `researcher`로 변경. `architect` 역할은 `planner`에 흡수(기획 + 토론 중재)되었고, 기존 도메인 카테고리는 일급 역할로 승격 — `visual-ui`/`design` → `designer`, `research`/`writing` → `researcher`. 신규 프리셋 `presets/agents/designer.md`, `presets/agents/researcher.md` 추가, `presets/agents/architect.md` 삭제 후 중재(arbiter) 계약을 `planner.md`에 흡수. `LEGACY_REMOVED_ROLES`에 architect가 추가되어 sync 시 설치된 옛 `asd-architect.md`를 자동 정리.
+- **카테고리·난이도 라우팅 축 제거 (`src/core/router.ts`, `src/core/types.ts`)**: 라우팅이 단일 축(명시적 핀 → `agents.<role>` → `agents.worker` 폴백)으로 단순화. `categories` 블록(`visual-ui`/`design`/`research`/`writing`/`general`, `low`/`medium`/`high`)과 `normalizeDifficultyTier`/`REGISTERED_DOMAIN_CATEGORIES`/`SPECIALIST_ROLES` 삭제, 태스크 스키마에서 `category`/`difficulty` 필드 제거. 기존 `routing.jsonc`도 그대로 동작 — `normalizeRoutingConfigObject`가 `agents.architect` → `planner`, `categories.visual-ui|design` → `designer`, `categories.research|writing` → `researcher`로 자동 접고, `lightSubagents.architect` 키도 접음. 남은 `categories` 블록은 무시.
+- **역할 별칭 정규화를 `src/core/types.ts`로 일원화**: `normalizeAgentRole`(`architect` → `planner` 및 레거시 카테고리 별칭 포함)이 단일 소스가 되고 `router.ts`에서 재노출. `parsePlanMd`와 `asd plan` 태스크 입력이 레거시 역할명(`builder` → `worker`, `verifier` → `scout`, `architect` → `planner`)을 접어서 옛 PLAN.md도 그대로 파싱.
+- **토론 기본값**: `DEFAULT_DEBATE_ROLE_CYCLE`가 `critic → planner → worker → scout → designer → researcher`로 변경, 기본 2인 리뷰어는 `critic` + `planner`(planner가 최종 중재자). `designer`/`researcher` 전용 리뷰 렌즈 추가, 3-Strike 에스컬레이션 3차 시도가 `planner` 라우트로 승격.
+- **DB·UI 정리 (`src/core/db.ts`, `src/cli/dashboard.ts`)**: `tasks.category`/`tasks.difficulty` 컬럼을 가드된 `ALTER TABLE ... DROP COLUMN` 마이그레이션으로 제거(구형 SQLite에서는 비치명). PLAN.md는 `Cat:`/`Diff:` 세그먼트를 더 이상 렌더링하지 않음(레거시 라인은 계속 파싱). 대시보드 라우팅 편집기는 6개 agents만 편집하고 태스크 행은 역할 전용 메타데이터 표시.
+- **문서·프리셋**: `presets/default-routing.jsonc` 재작성(하네스별 6개 `lightSubagents` 키 + 6개 `agents` 엔트리, `categories` 없음), ROUTING_GUIDE/README/PROJECT_STATUS(EN/KO) 갱신, 모든 `asd-*` 스킬 갱신(`{{LIGHT_ARCHITECT_MODEL}}` 플레이스홀더 제거, LIGHT 모드 중재자는 `asd-planner`).
+
+---
+
+## 0.2 무의존성 ACP 엔진 및 OpenCode 비동기 오케스트레이션 (v2.7.0)
 
 ### `v2.7.0` — 하이브리드 ACP v1/v2 클라이언트, OpenCode V2 정식 지원, 토론 엔진 하드닝 및 코어 고도화
 - **무의존성 ACP 클라이언트 (`src/core/acp-types.ts`, `src/core/acp-client.ts`)**: 외부 런타임 의존성 추가 없이(`dependencies: {}`) 순수 Node.js stdio JSON-RPC 2.0 기반 ACP v1 + v2 초안 호환 클라이언트, `session/request_permission` ↔ `policy.ts` 양방향 보안 검증, 일시적 멈춤 시 `session/load` 제자리 재개, `session/new` 카탈로그 기반 하네스별 모델 ID 자동 매핑(`resolveBestAcpModelId`) 구현.

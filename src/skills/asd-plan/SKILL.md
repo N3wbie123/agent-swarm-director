@@ -41,7 +41,7 @@ You are the **Planner** in ASD v2.7.0. Explore the codebase read-only, clarify a
 
 3. **Step 3 — Author `.asd/PLAN.md` via `asd plan`**:
    - Consult `asd plan schema` for the canonical task JSON schema rather than guessing fields.
-   - Routing note: domain `category` (`visual-ui`, `design`, `research`, `writing`) applies to `role: "worker"` (specialist roles take Tier 2 precedence), and split UI work into `role: "worker", category: "visual-ui"`.
+   - Routing note: routing is role-only — pick `role` per task (`worker` for general implementation, `designer` for UI/visual work, `researcher` for research/analysis, plus `planner`/`critic`/`scout` where applicable). There is no separate category/difficulty axis.
    - Include relevant `tests/*.test.ts` in `targetFiles` with a scoped `verifyCmd`, and preserve existing auto-created `[Cross-Scope ...]` tasks in their assigned turn.
    - Persist `.asd/PLAN.md` with one compact command:
      ```bash

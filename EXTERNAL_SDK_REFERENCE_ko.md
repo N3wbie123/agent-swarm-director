@@ -299,7 +299,7 @@ import * as dashboard from "agent-swarm-director/cli/dashboard";   // 로컬 `as
 
 | 모듈 경로 | 대표 공개 함수 및 클래스 |
 | :--- | :--- |
-| **`core/types`** | `ASD_VERSION` (`"2.7.0"` — `package.json`에서 런타임 파생), `HARNESS_IDS`, `AGENT_ROLES`, `TASK_CATEGORIES`, `DIFFICULTY_TIERS`, `TASK_TRACKS` (`"DIRECT" \| "LIGHT" \| "HEAVY"`), `TASK_STATUSES`, `SESSION_PHASES`, `DRIVER_SOURCES` 및 전체 타입 |
+| **`core/types`** | `ASD_VERSION` (`"2.7.0"` — `package.json`에서 런타임 파생), `HARNESS_IDS`, `AGENT_ROLES`, `TASK_TRACKS` (`"DIRECT" \| "LIGHT" \| "HEAVY"`), `TASK_STATUSES`, `SESSION_PHASES`, `DRIVER_SOURCES` 및 전체 타입 |
 | **`core/acp-types` & `core/acp-client`** *(v2.7.0)* | 무의존성 ACP v1/v2 JSON-RPC stdio 클라이언트: `AcpStdioClient`, `probeAcpCapability`, `executeAcpSubagentTurn`, `resolveBestAcpModelId`, `checkInteractivePermissionSafety` |
 | **`core/config`** | `resolveAsdPaths(root, home?)`, `resolveHomeDir(explicit?)`, `ensureProjectInitialized`, `loadRoutingConfig`, `loadMcpCatalog`, `checkForRemoteUpdate`, `computeProjectHash` |
 | **`core/opencode-profile`** *(v2.7.0)* | `detectOpenCodeProfile` — OpenCode V2(`2.x`, 정식 지원) vs 레거시 V1(`1.x`, 동결) 프로파일 자동 감지 |

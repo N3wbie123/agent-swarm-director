@@ -1001,7 +1001,7 @@ Options:
       --files <list>             Comma-separated context files: "path[:start-end],..."
       --diff                     Embed 'git diff HEAD' into the debate prompt
       --harnesses <list>         Comma-separated harnesses (claude-code,opencode,codex,antigravity,cursor)
-      --roles <list>             Comma-separated routing roles (planner,architect,worker,scout,critic)
+      --roles <list>             Comma-separated routing roles (planner,worker,scout,critic,designer,researcher)
       --models <list>            Comma-separated explicit overrides ("harness:model,...")
       --count <n>                Number of blind reviewers (1-5)
       --task <id>                Planned task ID (alias --task-id); auto-injects non-REJECT acceptance
@@ -1011,7 +1011,7 @@ Options:
       --json                     Output result as JSON
 
 JSON payload (--file / --payload):
-  {"topic":"...","proposal":"...","files":["src/a.ts:1-80"],"includeDiff":false,"harnesses":["claude-code","opencode"],"roles":["critic","architect"],"models":["opencode:model"],"count":3,"taskId":"T1.1"}
+  {"topic":"...","proposal":"...","files":["src/a.ts:1-80"],"includeDiff":false,"harnesses":["claude-code","opencode"],"roles":["critic","planner"],"models":["opencode:model"],"count":3,"taskId":"T1.1"}
   Run 'asd debate schema' for the full JSON Schema.`;
 
     case "plan":

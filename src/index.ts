@@ -46,7 +46,6 @@ export {
   AsdOrchestrator,
   PLAN_SCHEMA_DEFINITION,
   buildEscalationHint,
-  detectRoleCategoryWarnings,
   findOverlappingLightTargetFiles,
   parseSubagentReport,
   handlePlan,

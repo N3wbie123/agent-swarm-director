@@ -960,14 +960,16 @@ export function buildRound2CitedCodeContext(
 const DEBATE_ROLE_LENSES: Record<AgentRole, string> = {
   critic:
     "Focus on adversarial falsification: security boundaries, path traversal/secret leaks, race conditions, error/fallback handling, silent data corruption, and edge cases where the proposal contradicts actual code.",
-  architect:
-    "Focus on system architecture and invariants: module coupling, core purity (zero adapter imports, zero external runtime dependencies), type/API contracts, backward compatibility, and long-term maintainability.",
   planner:
-    "Focus on execution planning and scope discipline: task decomposition, rollback/recovery safety, verifiable acceptance criteria, YAGNI/over-engineering risks, and wave/dependency ordering.",
+    "Focus on system design and execution planning: architectural invariants, module coupling, core purity (zero adapter imports, zero external runtime dependencies), type/API contracts, task decomposition, rollback/recovery safety, YAGNI/over-engineering risks, and wave/dependency ordering.",
   worker:
     "Focus on implementation feasibility: concrete code-level edge cases, deterministic unit testability, cross-platform/OS behavior, and runtime failure modes.",
   scout:
     "Focus on codebase consistency: cross-file call-site impacts, hidden references, existing test expectations, and documentation/contract drift.",
+  designer:
+    "Focus on user-facing quality: visual/interaction design coherence, accessibility, component hierarchy, design-token usage, and UI regression risk.",
+  researcher:
+    "Focus on factual grounding: external references, API/library behavior claims, version-specific facts, and whether the proposal's assumptions hold against available evidence.",
 };
 
 export function buildRound1Prompt(
@@ -1101,10 +1103,11 @@ export function buildRound2Prompt(
 
 const DEFAULT_DEBATE_ROLE_CYCLE: readonly AgentRole[] = [
   "critic",
-  "architect",
   "planner",
   "worker",
   "scout",
+  "designer",
+  "researcher",
 ];
 
 const DEFAULT_HARNESS_DEBATE_MODELS: Record<HarnessId, string> = {
@@ -1130,8 +1133,6 @@ export function resolveHarnessDebateModel(
   fallbacks: Array<{ harness: HarnessId; model: string; modelFamily: string }>;
 } {
   const agentsMap = routingConfig?.heavyRouting?.agents ?? routingConfig?.agents;
-  const categoriesMap =
-    routingConfig?.heavyRouting?.categories ?? routingConfig?.categories;
 
   const matchedModels: string[] = [];
   const crossFallbacks: Array<{
@@ -1177,12 +1178,9 @@ export function resolveHarnessDebateModel(
   const canonicalRole = normalizeAgentRole(role);
   collectFromEntry((canonicalRole ? agentsMap?.[canonicalRole] : undefined) ?? agentsMap?.[role]);
 
-  // 2. Other roles in agents table + high/medium/general categories
+  // 2. Other roles in agents table (role diversity for model discovery)
   for (const r of DEFAULT_DEBATE_ROLE_CYCLE) {
     if (r !== canonicalRole) collectFromEntry(agentsMap?.[r]);
-  }
-  for (const catKey of ["high", "medium", "general", "research"]) {
-    collectFromEntry(categoriesMap?.[catKey]);
   }
 
   // 3. Fallback to lightSubagents (for non-enum models or when agents table has no match)
@@ -1221,7 +1219,7 @@ export function resolveHarnessDebateModel(
  * 1. Explicit `reviewerRoutes` or `models` (`[role@]harness[:model]`)
  * 2. Explicit `harnesses` (`--harnesses h1,h2,...`) + optional `count` / `roles`
  * 3. Explicit `roles` (`--roles r1,r2,...`) or `count` (`--count N`) from `routing.jsonc`
- * 4. Default 2-reviewer diverse selection (`critic`, `architect`)
+ * 4. Default 2-reviewer diverse selection (`critic`, `planner`)
  */
 export function resolveDebateReviewers(options: {
   proposerRoute?: ProposalRouteInput;
@@ -1378,7 +1376,7 @@ export function resolveDebateReviewers(options: {
       );
     }
   } else {
-    targetRoles = ["critic", "architect"];
+    targetRoles = ["critic", "planner"];
   }
 
   const isExplicitRoleOrCountSelection =
@@ -1400,7 +1398,7 @@ export function resolveDebateReviewers(options: {
     const role = targetRoles[i]!;
     const canonicalRole = normalizeAgentRole(role);
 
-    // If user explicitly requested roles from routing.jsonc (e.g. --roles critic,architect,worker),
+    // If user explicitly requested roles from routing.jsonc (e.g. --roles critic,planner,worker),
     // try the role's configured route/fallbacks in routing.jsonc first (preferring unused harness:model pairs)
     if (isExplicitRoleOrCountSelection && canonicalRole && agentsMap?.[canonicalRole]) {
       const entry = agentsMap[canonicalRole]!;

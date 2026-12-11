@@ -24,7 +24,7 @@
 - **First-Class OpenCode V2 Support & Generic Async Dispatch (`--async`)** — Automatically detects OpenCode V2 (`opencode v2.x`) vs frozen Legacy V1 (`1.x`), installs a zero-dependency V2 policy guard (`~/.config/opencode/plugins/asd-guard/index.js`), uses native `opencode acp` / `--auto` / `session_v2` transcripts, and leverages OpenCode V2's native background execution (while keeping harness-agnostic `--async` + `asd wait` available for any harness; see [OpenCode V1/V2 Support Policy](./docs/OPENCODE_V1_V2_MIGRATION_PLAN.md)).
 - **3-Track Execution (`DIRECT` / `LIGHT` / `HEAVY`)** — Execute small 1–3 file sequential edits directly in the main session (`DIRECT`), delegate focused work to internal subagents with overlap checks (`LIGHT`), or fan out across multiple external harnesses in isolated Git worktrees with mutex-serialized `--no-ff` merges (`HEAVY`).
 - **Blind Cross-Model Adversarial Debate (`asd debate`)** — Run parallel Round 1 critiques across distinct model families (`claude`, `gpt`, `gemini`, `glm`, `deepseek`) with code-slice/diff injection, followed by Round 2 binding arbitration.
-- **Harness-Targeted Global Sync (`asd sync`)** — Installs harness-conditioned skills (injecting only target harness commands and dynamic `routing.jsonc` model tiers), 5 specialist personas (`planner`, `architect`, `worker`, `scout`, `critic`), actionable `PreToolUse` safety hooks, and missing external catalog MCP servers strictly into user home configs without polluting project repositories.
+- **Harness-Targeted Global Sync (`asd sync`)** — Installs harness-conditioned skills (injecting only target harness commands and dynamic `routing.jsonc` model tiers), 6 specialist personas (`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`), actionable `PreToolUse` safety hooks, and missing external catalog MCP servers strictly into user home configs without polluting project repositories.
 - **Modular CLI Orchestrator & Telemetry (`src/orchestrator/`)** — In-process CLI orchestration (`asd plan|dispatch|verify|debate`) with `asd plan schema`, 3-Strike verification escalation hints, capped test-output log pointers, best-effort token/cost/retry telemetry in SQLite/`asd status`/`.asd/summary.md`, and a lightweight 3-track trajectory eval suite (`npm run eval:trajectory`).
 - **Full External GUI / TUI SDK** — Exposes session discovery (`discoverProjectCliSessions`), 4-way transcript parsing (`readHarnessTranscript`), live streaming turns (`runDriverTurn`), and CLI ↔ ASD session promotion/demotion (`promoteCliSessionToAsd` / `demoteAsdSession`).
 
@@ -122,7 +122,7 @@ OpenCode **V2 (`2.x`)** is the primary supported target (`plugins/asd-guard/inde
 
 | Command | Description |
 | :--- | :--- |
-| `asd sync [--force] [--refresh-models] [--no-model-probe] [--no-path]` | Sync global skills, 5 core agents, hooks, MCP catalog, and `PATH` shims across all 5 harnesses. |
+| `asd sync [--force] [--refresh-models] [--no-model-probe] [--no-path]` | Sync global skills, 6 core agents, hooks, MCP catalog, and `PATH` shims across all 5 harnesses. |
 | `asd update` | Pull latest ASD release via Git and run a fresh global `asd sync`. |
 | `asd doctor [--json]` | ~10ms zero-token diagnostic: Node `>=22.13.0`, SQLite WAL, Git repo, harness binaries, ACP readiness, and `PreToolUse` probe. |
 | `asd plan [create\|get\|update\|sync_from_md\|schema] [--file <path>] [--track <DIRECT\|LIGHT\|HEAVY>]` | Create, query, update, reverse-sync `.asd/PLAN.md` with `~/.asd/state/core.db`, or inspect the canonical plan JSON schema. |
@@ -145,7 +145,7 @@ OpenCode **V2 (`2.x`)** is the primary supported target (`plugins/asd-guard/inde
 
 - ⚡ **[ACP Architecture & GUI Roadmap (`docs/ACP_ROADMAP.md`)](./docs/ACP_ROADMAP.md)** — Pure ACP v1/v2 design, OpenCode V2 native ACP & Legacy V1 `--async` callback flow, bridge setup, and GUI (`runDriverTurn`) checklist.
 - 🔄 **[OpenCode V1/V2 Support Policy & Migration Plan (`docs/OPENCODE_V1_V2_MIGRATION_PLAN.md`)](./docs/OPENCODE_V1_V2_MIGRATION_PLAN.md)** — V2 first-class architecture, frozen V1 compatibility scope, and V1 EOL/single-digit removal trigger.
-- 🧭 **[Model Routing Guide (`ROUTING_GUIDE.md`)](./ROUTING_GUIDE.md)** — Configuring `lightSubagents`, `agents`, `categories`, fallbacks, and `thinkingEffort` in `~/.asd/routing.jsonc`.
+- 🧭 **[Model Routing Guide (`ROUTING_GUIDE.md`)](./ROUTING_GUIDE.md)** — Configuring `lightSubagents`, `agents`, fallbacks, and `thinkingEffort` in `~/.asd/routing.jsonc`.
 - 🏛️ **[Architecture & Code Reference (`PROJECT_STATUS.md`)](./PROJECT_STATUS.md)** — Repository layout, SQLite SSOT schema, and module-by-module reference.
 - 🔌 **[External SDK, Harness Storage & DB Reference (`EXTERNAL_SDK_REFERENCE.md`)](./EXTERNAL_SDK_REFERENCE.md)** — Node.js SDK contracts, single shared DB schema, and empirical 5-harness storage/streaming specs for **ASD-Nexus** and external tools.
 - 🤖 **[AI Workflow Prompt (`AI_WORKFLOW_PROMPT.md`)](./AI_WORKFLOW_PROMPT.md)** — Ready-to-use onboarding prompt for AI coding agents.

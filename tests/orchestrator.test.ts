@@ -404,8 +404,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Implement auth module",
             track: "LIGHT",
             role: "worker",
-            category: "general",
-            difficulty: "medium",
             targetFiles: ["src/auth.ts"],
             contextHint: "src/auth.ts:1-20",
             acceptance: "Must support JWT verification",
@@ -416,8 +414,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Heavy database migration",
             track: "HEAVY",
             role: "worker",
-            category: "general",
-            difficulty: "high",
             targetFiles: ["src/db/migrate.ts"],
           },
         ],
@@ -737,8 +733,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Build widget",
             track: "LIGHT",
             role: "worker",
-            category: "general",
-            difficulty: "medium",
             targetFiles: ["hello.ts"],
           },
         ],
@@ -797,11 +791,9 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
           {
             taskId: "T1.1",
             turn: 1,
-            title: "Architect LIGHT task in current harness",
+            title: "Designer LIGHT task in current harness",
             track: "LIGHT",
-            role: "architect",
-            category: "general",
-            difficulty: "high",
+            role: "designer",
             targetFiles: ["light-arch.ts"],
           },
         ],
@@ -842,14 +834,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
                 ],
               },
               worker: {
-                harness: "opencode",
-                model: "glm-5",
-                modelFamily: "glm",
-                fallbacks: [],
-              },
-            },
-            categories: {
-              medium: {
                 harness: "opencode",
                 model: "glm-5",
                 modelFamily: "glm",
@@ -906,8 +890,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Task with multi-model fallback on same harness",
             track: "LIGHT",
             role: "critic",
-            category: "general",
-            difficulty: "medium",
             targetFiles: ["fallback-ok.ts"],
           },
         ],
@@ -937,11 +919,7 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             version: "2.2.0",
             agents: {
               worker: { harness: "opencode", model: "glm-5", modelFamily: "glm", fallbacks: [] },
-              architect: { harness: "claude-code", model: "claude-opus-4-6", modelFamily: "claude", fallbacks: [] },
-            },
-            categories: {
-              medium: { harness: "opencode", model: "glm-5", modelFamily: "glm", fallbacks: [] },
-              critical: { harness: "claude-code", model: "claude-opus-4-6", modelFamily: "claude", fallbacks: [] },
+              planner: { harness: "claude-code", model: "claude-opus-4-6", modelFamily: "claude", fallbacks: [] },
             },
           },
           null,
@@ -982,8 +960,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Task with crashing runner and no verifyCmd",
             track: "LIGHT",
             role: "worker",
-            category: "general",
-            difficulty: "medium",
             targetFiles: ["broken.ts"],
           },
         ],
@@ -1026,11 +1002,7 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             version: "2.2.0",
             agents: {
               worker: { harness: "opencode", model: "glm-5", modelFamily: "glm", fallbacks: [] },
-              architect: { harness: "claude-code", model: "claude-opus-4-6", modelFamily: "claude", fallbacks: [] },
-            },
-            categories: {
-              medium: { harness: "opencode", model: "glm-5", modelFamily: "glm", fallbacks: [] },
-              critical: { harness: "claude-code", model: "claude-opus-4-6", modelFamily: "claude", fallbacks: [] },
+              planner: { harness: "claude-code", model: "claude-opus-4-6", modelFamily: "claude", fallbacks: [] },
             },
           },
           null,
@@ -1069,8 +1041,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Task cancelled via AbortController",
             track: "HEAVY",
             role: "worker",
-            category: "general",
-            difficulty: "medium",
             targetFiles: ["aborted.ts"],
           },
         ],
@@ -1133,8 +1103,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
               title: "Task timing out",
               track: "LIGHT",
               role: "worker",
-              category: "general",
-              difficulty: "medium",
               targetFiles: ["timeout.ts"],
             },
           ],
@@ -1530,8 +1498,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Frontend LoginForm",
             track: "HEAVY",
             role: "worker",
-            category: "visual-ui",
-            difficulty: "medium",
             targetFiles: ["src/ui/LoginForm.tsx", "src/ui/useAuth.ts"],
           },
           {
@@ -1539,9 +1505,7 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             turn: 1,
             title: "Backend Auth API",
             track: "HEAVY",
-            role: "architect",
-            category: "general",
-            difficulty: "high",
+            role: "designer",
             targetFiles: ["src/api/auth.ts"],
           },
         ],
@@ -1601,7 +1565,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Docs-only update",
             track: "LIGHT",
             role: "worker",
-            category: "writing",
             targetFiles: ["README.md"],
           },
           {
@@ -1610,7 +1573,6 @@ describe("ASD Orchestrator (src/orchestrator/)", () => {
             title: "Read-only scout audit",
             track: "LIGHT",
             role: "scout",
-            category: "research",
             targetFiles: ["src/app.ts"],
           },
         ],
@@ -1955,8 +1917,6 @@ rl.on("line", (line) => {
             title: "Direct single-file edit",
             track: "DIRECT",
             role: "worker",
-            category: "general",
-            difficulty: "low",
             targetFiles: ["hello.txt"],
             verifyCmd: 'node -e "process.exit(0)"',
           },
@@ -1987,7 +1947,7 @@ rl.on("line", (line) => {
       assert.ok(verRes.commitSha);
     });
 
-    test("emits warnings for specialist role + domain category mismatch and overlapping same-turn LIGHT targetFiles", async () => {
+    test("emits overlapping same-turn LIGHT targetFiles warning", async () => {
       const projectRoot = makeProjectRoot();
       const server = new AsdOrchestrator({ projectRoot, autoSync: false });
       openServers.push(server);
@@ -1999,11 +1959,9 @@ rl.on("line", (line) => {
           {
             taskId: "T1.1",
             turn: 1,
-            title: "Specialist with category",
+            title: "Specialist designer",
             track: "LIGHT",
-            role: "architect",
-            category: "visual-ui",
-            difficulty: "medium",
+            role: "designer",
             targetFiles: ["src/shared.ts"],
           },
           {
@@ -2012,15 +1970,12 @@ rl.on("line", (line) => {
             title: "Overlapping LIGHT worker",
             track: "LIGHT",
             role: "worker",
-            category: "general",
-            difficulty: "low",
             targetFiles: ["src/shared.ts"],
           },
         ],
       });
 
-      assert.ok(Array.isArray(planRes.warnings) && planRes.warnings.length >= 2);
-      assert.ok(planRes.warnings!.some((w) => w.includes("Tier 2 precedence") && w.includes("architect")));
+      assert.ok(Array.isArray(planRes.warnings) && planRes.warnings.length >= 1);
       assert.ok(planRes.warnings!.some((w) => w.includes("overlapping targetFiles") && w.includes("src/shared.ts")));
 
       const dispRes = await server.handleDispatch({

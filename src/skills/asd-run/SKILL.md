@@ -38,7 +38,7 @@ description: Execution & resume workflow for ASD v2.7.0 across 3-track DIRECT/LI
   - **Claude Code**: invoke `Agent` / `Task` with `subagent_type: "asd-<role>"`.
   <!-- @end -->
   <!-- @harness:antigravity -->
-  - **Antigravity**: invoke `invoke_subagent` with `TypeName: "asd-<role>"` and explicit `Model` (`scout={{LIGHT_SCOUT_MODEL}}`, `worker={{LIGHT_WORKER_MODEL}}`, `planner={{LIGHT_PLANNER_MODEL}}`, `architect={{LIGHT_ARCHITECT_MODEL}}`, `critic={{LIGHT_CRITIC_MODEL}}`) — never `"inherit"`.
+  - **Antigravity**: invoke `invoke_subagent` with `TypeName: "asd-<role>"` and explicit `Model` (`scout={{LIGHT_SCOUT_MODEL}}`, `worker={{LIGHT_WORKER_MODEL}}`, `planner={{LIGHT_PLANNER_MODEL}}`, `designer={{LIGHT_DESIGNER_MODEL}}`, `researcher={{LIGHT_RESEARCHER_MODEL}}`, `critic={{LIGHT_CRITIC_MODEL}}`) — never `"inherit"`.
   <!-- @end -->
   <!-- @harness:codex -->
   - **Codex**: delegate via native subagent or execute directly within `targetFiles`.

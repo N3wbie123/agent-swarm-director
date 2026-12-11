@@ -58,7 +58,7 @@ export const DEBATE_SCHEMA_DEFINITION = {
         type: "string",
         enum: [...AGENT_ROLES],
       },
-      description: "Role-based reviewer slots from routing.jsonc (or `--roles critic,architect`).",
+      description: "Role-based reviewer slots from routing.jsonc (or `--roles critic,planner`).",
     },
     models: {
       type: "array",

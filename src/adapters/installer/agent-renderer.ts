@@ -46,6 +46,7 @@ export const LEGACY_REMOVED_ROLES = [
   "arbiter",
   "builder",
   "verifier",
+  "architect",
 ] as const;
 
 export function cleanupLegacyAgentFiles(agentDir: string): void {
@@ -107,13 +108,8 @@ export function generateAgentContent(
   const roleDescriptions: Record<AgentRole, { title: string; desc: string; focus: string }> = {
     planner: {
       title: "Planner",
-      desc: "Task decomposition, requirements analysis, and orchestration architect. Produces structured .asd/PLAN.md specifications.",
-      focus: "Turn scheduling, dependency graph resolution, allowedFiles boundaries, DIRECT/LIGHT/HEAVY track selection, and verification criteria.",
-    },
-    architect: {
-      title: "Architect",
-      desc: "System designer, escalation solver, and debate arbiter. Defines interfaces, resolves Round 2 conflicts, and handles complex architectural invariants.",
-      focus: "Modular boundaries, core purity, definitive arbitration (APPROVE/MINOR_AMEND/REJECT), and architectural elegance.",
+      desc: "Task decomposition, requirements analysis, and debate arbiter. Produces structured .asd/PLAN.md specifications and resolves Round 2 conflicts with definitive verdicts.",
+      focus: "Turn scheduling, dependency graph resolution, allowedFiles boundaries, DIRECT/LIGHT/HEAVY track selection, verification criteria, and definitive arbitration (APPROVE/MINOR_AMEND/REJECT).",
     },
     worker: {
       title: "Worker",
@@ -130,6 +126,16 @@ export function generateAgentContent(
       desc: "Hostile adversarial evaluator. Challenges assumptions, cross-examines code evidence, surfaces blind spots, and stress-tests designs.",
       focus: "Security boundaries, failure modes, over-engineering detection, and code-cited anti-pattern identification.",
     },
+    designer: {
+      title: "Designer",
+      desc: "UI/UX implementation specialist. Builds and refines visual interfaces, component styling, interaction flows, accessibility, and design-token usage.",
+      focus: "Visual hierarchy, responsive layouts, accessibility (a11y), design-system consistency, and component-level UI quality.",
+    },
+    researcher: {
+      title: "Researcher",
+      desc: "Research and long-context analysis specialist. Gathers and synthesizes external and in-repo documentation, library behavior, and prior art into actionable briefs.",
+      focus: "Evidence-backed synthesis, source cross-checking, version/behavior verification, and dense factual briefs over exhaustive exploration.",
+    },
   };
 
   const meta = roleDescriptions[role] ?? {
@@ -145,8 +151,8 @@ export function generateAgentContent(
             opts.model ?? resolveLightSubagentModel("antigravity", role)
           );
           if (norm === "inherit") {
-            if (role === "scout") return "flash_lite";
-            if (role === "architect" || role === "critic") return "pro";
+            if (role === "scout" || role === "researcher") return "flash_lite";
+            if (role === "planner" || role === "critic") return "pro";
             return "flash";
           }
           return norm;
@@ -219,14 +225,9 @@ export function generateAgentContent(
       ? [
           `1. Adhere strictly to planning boundaries—author and update plans via official \`asd plan\` CLI commands without editing implementation code.`,
           `2. Ground every task breakdown, \`targetFiles\` boundary, and \`DIRECT\`/\`LIGHT\`/\`HEAVY\` track recommendation in actual repository evidence with zero unverified assumptions.`,
+          `3. When arbitrating debates, evaluate competing claims against ground-truth code and issue a definitive APPROVE/MINOR_AMEND/REJECT verdict with binding decisions.`,
         ]
-      : role === "architect"
-        ? [
-            `1. Adhere strictly to assigned role boundaries and specified allowedFiles.`,
-            `2. Maintain high architectural integrity, idiomatic patterns, and zero unverified assumptions.`,
-            `3. Run automated tests to verify changes only when modifying code; skip test execution during pure design or Round 2 debate arbitration.`,
-          ]
-        : [
+      : [
             `1. Adhere strictly to assigned role boundaries and specified allowedFiles.`,
             `2. Maintain high code quality, idiomatic patterns, and zero unverified assumptions.`,
             `3. Ensure all changes are verified with automated tests before completing.`,
@@ -259,7 +260,7 @@ export function generateAllAgentsMarkdown(
 ): string {
   let md = `# ASD Multi-Agent Roster (v${ASD_VERSION})
 
-This document defines the 5 standard specialist agent roles in ASD v${ASD_VERSION} and the delegation rules for \`DIRECT\`, \`LIGHT\`, and \`HEAVY\` execution tracks.
+This document defines the 6 standard specialist agent roles in ASD v${ASD_VERSION} and the delegation rules for \`DIRECT\`, \`LIGHT\`, and \`HEAVY\` execution tracks.
 
 ## Execution Tracks & Subagent Delegation Rules
 

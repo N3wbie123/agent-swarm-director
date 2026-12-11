@@ -58,7 +58,6 @@ import type {
   AutoCreatedCrossScopeTask,
   CrossScopeRequest,
   DeferredCrossScopeRequest,
-  DifficultyTier,
   DoneClaim,
   HarnessId,
   TaskStatus,
@@ -375,8 +374,6 @@ export function processCrossScopeRequests(
     title: string;
     track: TaskTrack;
     role: AgentRole;
-    category: string;
-    difficulty: DifficultyTier;
     dependsOn: string[];
     targetFiles: string[];
     contextHint: string;
@@ -477,8 +474,6 @@ export function processCrossScopeRequests(
       title,
       track,
       role: (primaryOwner.role as AgentRole) || "worker",
-      category: primaryOwner.category || "general",
-      difficulty: (primaryOwner.difficulty as DifficultyTier) || "medium",
       dependsOn: dependsOnArr,
       targetFiles: targetFilesArr,
       contextHint: reasonsSummary,
@@ -702,8 +697,6 @@ export async function executeDispatch(
 
       const route = resolveRoute({
         role: t.role as AgentRole,
-        category: t.category,
-        difficulty: t.difficulty as DifficultyTier,
         harness: preferredHarness,
         model: t.assigned_model ?? undefined,
         isSubagentSpawn: true,
@@ -1000,8 +993,6 @@ export async function executeDispatch(
         (session.main_harness as HarnessId);
       const route = resolveRoute({
         role: t.role as AgentRole,
-        category: t.category,
-        difficulty: t.difficulty as DifficultyTier,
         harness: preferredHarness,
         model: t.assigned_model ?? undefined,
         isSubagentSpawn: true,

@@ -2,11 +2,11 @@
  * ASD v2.2 Router & Diversity Tests (tests/router-diversity.test.ts).
  *
  * Covers:
- * 1. 4-tier model resolution:
+ * 1. 2-tier model resolution:
  *    - Tier 1: Explicit pin override (harness, model).
- *    - Tier 2: Specialist roles (director, planner, analyst, critic, arbiter, architect, scout, verifier).
- *    - Tier 3: builder/worker + registered domain categories (visual-ui, design, research, writing).
- *    - Tier 4: builder/worker + general/unknown category -> difficulty tier (trivial..critical).
+ *    - Tier 2: Role match against routingConfig.agents (planner, worker, scout, critic, designer, researcher).
+ *    - Unknown/unconfigured roles fall back to `agents.worker`.
+ *    - Legacy role names and legacy category names are aliased onto canonical roles.
  * 2. @ag non-headless fallback:
  *    - isSubagentSpawn: true with @ag falls back to CLI harness when headless unsupported.
  *    - Preserves @ag when headlessSupported is true.
@@ -15,7 +15,7 @@
  * 3. 3-attempt escalation:
  *    - Attempt 1 (attempts = 0): initial route, pending.
  *    - Attempt 2 (attempts = 1): same model after rollback retry.
- *    - Attempt 3 (attempts = 2): status = 'escalated', upgraded to architect high-tier model.
+ *    - Attempt 3 (attempts = 2): status = 'escalated', upgraded to the planner route.
  *    - After Attempt 3 failure (attempts >= 3): status = 'failed', route = null.
  * 4. Cross-model diversity selection + DIVERSITY_DEGRADED warning:
  *    - Selects different modelFamily first, different harness second.
@@ -34,8 +34,6 @@ import type { RoutingConfig } from "../src/core/types.ts";
 import {
   DEFAULT_LIGHT_SUBAGENTS,
   DIVERSITY_DEGRADED_TAG,
-  REGISTERED_DOMAIN_CATEGORIES,
-  SPECIALIST_ROLES,
   detectLiveRuntimeCapabilities,
   escalateTaskRoute,
   inferModelFamily,
@@ -65,13 +63,11 @@ const defaultRouting: RoutingConfig = parseJsonc<RoutingConfig>(
 // 1. Four-Tier Model Resolution
 // ============================================================================
 
-test("Tier 1: explicit pin override overrides all roles, categories, and difficulty", () => {
+test("Tier 1: explicit pin override overrides all roles", () => {
   // Pinned harness and model
   const route = resolveRoute(
     {
-      role: "director", // would normally be claude-opus-4-6
-      category: "design", // would normally be claude-sonnet-4-6
-      difficulty: "critical",
+      role: "director", // legacy alias -> planner; would normally be claude-opus-5-5
       harness: "opencode",
       model: "glm-5",
     },
@@ -114,11 +110,13 @@ test("Tier 1: harness-only pin adapts base route to target harness", () => {
   assert.equal(route.modelFamily, "gpt");
 });
 
-test("Tier 2: specialist roles match routingConfig.agents[role]", () => {
-  for (const role of SPECIALIST_ROLES) {
+test("Tier 2: every role routes via routingConfig.agents[role]", () => {
+  const roles = ["planner", "worker", "scout", "critic", "designer", "researcher"] as const;
+  for (const role of roles) {
     const route = resolveRoute({ role }, defaultRouting);
     const expected = defaultRouting.agents[role];
 
+    assert.ok(expected, `agents.${role} must be configured in the default preset`);
     assert.equal(route.tier, 2, `role ${role} should resolve to Tier 2`);
     assert.equal(route.harness, expected.harness);
     assert.equal(route.model, expected.model);
@@ -126,99 +124,39 @@ test("Tier 2: specialist roles match routingConfig.agents[role]", () => {
   }
 });
 
-test("Tier 3: builder or worker + registered domain categories (including design)", () => {
-  for (const cat of REGISTERED_DOMAIN_CATEGORIES) {
-    // Test with 'worker'
-    const workerRoute = resolveRoute(
-      { role: "worker", category: cat },
-      defaultRouting
-    );
-    const expected = defaultRouting.categories[cat]!;
+test("Tier 2: legacy builder/visual-ui/design aliases fold onto canonical roles", () => {
+  // builder -> worker route
+  const builderRoute = resolveRoute({ role: "builder" }, defaultRouting);
+  const workerExpected = defaultRouting.agents["worker"]!;
+  assert.equal(builderRoute.model, workerExpected.model);
 
-    assert.equal(
-      workerRoute.tier,
-      3,
-      `category ${cat} for worker should resolve to Tier 3`
-    );
-    assert.equal(workerRoute.harness, expected.harness);
-    assert.equal(workerRoute.model, expected.model);
-    assert.equal(workerRoute.modelFamily, expected.modelFamily);
+  // visual-ui/design -> designer route
+  const visualuiRoute = resolveRoute({ role: "visual-ui" }, defaultRouting);
+  const designerExpected = defaultRouting.agents["designer"]!;
+  assert.equal(visualuiRoute.harness, designerExpected.harness);
+  assert.equal(visualuiRoute.model, designerExpected.model);
 
-    // Test with 'builder'
-    const builderRoute = resolveRoute(
-      { role: "builder", category: cat },
-      defaultRouting
-    );
-    assert.equal(
-      builderRoute.tier,
-      3,
-      `category ${cat} for builder should resolve to Tier 3`
-    );
-    assert.equal(builderRoute.model, expected.model);
-  }
+  const designRoute = resolveRoute({ role: "design" }, defaultRouting);
+  assert.equal(designRoute.model, designerExpected.model);
 
-  // Specifically assert 'design' category details
-  const designRoute = resolveRoute(
-    { role: "builder", category: "design" },
-    defaultRouting
-  );
-  assert.equal(designRoute.tier, 3);
-  assert.equal(designRoute.harness, "claude-code");
-  assert.equal(designRoute.model, "claude-sonnet-5-5");
-  assert.equal(designRoute.modelFamily, "claude");
+  // research/writing -> researcher route
+  const researchRoute = resolveRoute({ role: "research" }, defaultRouting);
+  const researcherExpected = defaultRouting.agents["researcher"]!;
+  assert.equal(researchRoute.model, researcherExpected.model);
+
+  const writingRoute = resolveRoute({ role: "writing" }, defaultRouting);
+  assert.equal(writingRoute.model, researcherExpected.model);
 });
 
-test("Tier 4: builder or worker + general or unknown category -> difficulty tiers", () => {
-  const tiers = ["low", "medium", "high"] as const;
+test("Tier 2: unknown / unconfigured roles fall back to agents.worker", () => {
+  const unknownRoute = resolveRoute({ role: "nonexistent-role" }, defaultRouting);
+  const workerExpected = defaultRouting.agents["worker"]!;
+  assert.equal(unknownRoute.harness, workerExpected.harness);
+  assert.equal(unknownRoute.model, workerExpected.model);
 
-  for (const diff of tiers) {
-    // Explicit 'general' category with difficulty
-    const route = resolveRoute(
-      { role: "worker", category: "general", difficulty: diff },
-      defaultRouting
-    );
-    const expected = defaultRouting.categories[diff]!;
-
-    assert.equal(
-      route.tier,
-      4,
-      `difficulty ${diff} for worker should resolve to Tier 4`
-    );
-    assert.equal(route.harness, expected.harness);
-    assert.equal(route.model, expected.model);
-    assert.equal(route.modelFamily, expected.modelFamily);
-
-    // Unknown category with difficulty (also testing legacy 'builder' alias -> 'worker')
-    const unknownCatRoute = resolveRoute(
-      { role: "builder" as any, category: "custom-domain", difficulty: diff },
-      defaultRouting
-    );
-    assert.equal(unknownCatRoute.tier, 4);
-    assert.equal(unknownCatRoute.model, expected.model);
-  }
-
-  // Legacy difficulty aliases ('trivial' -> 'low', 'critical' -> 'high')
-  const trivialRoute = resolveRoute(
-    { role: "worker", category: "general", difficulty: "trivial" as any },
-    defaultRouting
-  );
-  assert.equal(trivialRoute.tier, 4);
-  assert.equal(trivialRoute.model, defaultRouting.categories["low"]!.model);
-
-  const criticalRoute = resolveRoute(
-    { role: "worker", category: "general", difficulty: "critical" as any },
-    defaultRouting
-  );
-  assert.equal(criticalRoute.tier, 4);
-  assert.equal(criticalRoute.model, defaultRouting.categories["high"]!.model);
-
-  // Default difficulty when unspecified is 'medium'
-  const defaultDiffRoute = resolveRoute(
-    { role: "worker", category: "general" },
-    defaultRouting
-  );
-  assert.equal(defaultDiffRoute.tier, 4);
-  assert.equal(defaultDiffRoute.model, defaultRouting.categories["medium"]!.model);
+  const emptyAgents: typeof defaultRouting = { ...defaultRouting, agents: {} };
+  const fallbackRoute = resolveRoute({ role: "planner" }, emptyAgents);
+  assert.equal(fallbackRoute.model, "z-ai/glm-5.3-flash");
 });
 
 // ============================================================================
@@ -319,8 +257,6 @@ test("escalateTaskRoute: Attempt 1 (attempts = 0) returns initial route as pendi
   const task = {
     taskId: "T1.1",
     role: "worker",
-    category: "general",
-    difficulty: "medium",
     status: "pending",
   };
 
@@ -338,8 +274,6 @@ test("escalateTaskRoute: Attempt 2 (attempts = 1) keeps same model after rollbac
   const task = {
     taskId: "T1.1",
     role: "worker",
-    category: "general",
-    difficulty: "medium",
     assignedHarness: "opencode" as const,
     assignedModel: "glm-5",
     status: "running",
@@ -355,12 +289,10 @@ test("escalateTaskRoute: Attempt 2 (attempts = 1) keeps same model after rollbac
   assert.equal(res.model, "glm-5");
 });
 
-test("escalateTaskRoute: Attempt 3 (attempts = 2) sets status 'escalated' and upgrades to architect model", () => {
+test("escalateTaskRoute: Attempt 3 (attempts = 2) sets status 'escalated' and upgrades to the planner route", () => {
   const task = {
     taskId: "T1.1",
     role: "worker",
-    category: "general",
-    difficulty: "medium",
     assignedHarness: "opencode" as const,
     assignedModel: "glm-5",
   };
@@ -371,7 +303,7 @@ test("escalateTaskRoute: Attempt 3 (attempts = 2) sets status 'escalated' and up
   assert.equal(res.failed, false);
   assert.equal(res.attempts, 2);
   assert.ok(res.route);
-  // Upgraded to architect role route (claude-code / claude-opus-5-5)
+  // Upgraded to the planner route (claude-code / claude-opus-5-5)
   assert.equal(res.harness, "claude-code");
   assert.equal(res.model, "claude-opus-5-5");
   assert.equal(res.modelFamily, "claude");
@@ -381,8 +313,6 @@ test("escalateTaskRoute: after Attempt 3 failure (attempts >= 3) sets status 'fa
   const task = {
     taskId: "T1.1",
     role: "worker",
-    category: "general",
-    difficulty: "medium",
   };
 
   const res3 = escalateTaskRoute(task, 3, defaultRouting);
@@ -463,8 +393,8 @@ test("selectDiverseReviewer: sets diversityDegraded: true and warning tag when s
   assert.equal(sel.harness, "codex");
 });
 
-test("selectDiverseReviewer: arbiter role selects diverse reviewer from claude proposer", () => {
-  // Arbiter primary is claude-code / claude-opus-5-5 (family: claude)
+test("selectDiverseReviewer: planner (alias-folded ``arbiter``) selects diverse reviewer from claude proposer", () => {
+  // Planner primary (legacy alias ``arbiter``) is claude-code / claude-opus-5-5 (family: claude)
   // Proposer is claude
   // Fallback 1: codex / gpt-6-luna (family: gpt)
   const sel = selectDiverseReviewer(
@@ -488,7 +418,7 @@ test("selectDiverseReviewer: arbiter role selects diverse reviewer from claude p
 // ============================================================================
 
 test("resolveFallback: steps through available fallbacks in order", () => {
-  const primary = defaultRouting.agents.critic;
+  const primary = defaultRouting.agents["critic"]!;
   // Fallbacks: [0] claude-code / claude-opus-5-5, [1] opencode / z-ai/glm-5.3-flash
 
   const fb1 = resolveFallback(primary, defaultRouting);
@@ -508,7 +438,7 @@ test("resolveFallback: steps through available fallbacks in order", () => {
 });
 
 test("resolveFallback: skips unavailable harnesses based on runtimeCapabilities", () => {
-  const primary = defaultRouting.agents.critic;
+  const primary = defaultRouting.agents["critic"]!;
   // Fallbacks: [0] claude-code, [1] opencode
 
   const fb = resolveFallback(primary, defaultRouting, {
@@ -568,25 +498,29 @@ test("resolveLightSubagentModel: resolves per-harness LIGHT subagent tiers from 
   assert.equal(resolveLightSubagentModel("antigravity", "research", defaultRouting), "flash_lite");
   assert.equal(resolveLightSubagentModel("antigravity", "worker", defaultRouting), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "asd-worker", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "planner", defaultRouting), "flash");
+  assert.equal(resolveLightSubagentModel("antigravity", "planner", defaultRouting), "pro");
   assert.equal(resolveLightSubagentModel("antigravity", "architect", defaultRouting), "pro");
   assert.equal(resolveLightSubagentModel("antigravity", "critic", defaultRouting), "pro");
+  assert.equal(resolveLightSubagentModel("antigravity", "designer", defaultRouting), "flash");
+  assert.equal(resolveLightSubagentModel("antigravity", "researcher", defaultRouting), "flash_lite");
   assert.equal(resolveLightSubagentModel("antigravity", "sisyphus-junior", defaultRouting), "flash");
 
   // Claude Code roles resolve to lightSubagents tiers
   assert.equal(resolveLightSubagentModel("claude-code", "scout", defaultRouting), "haiku");
   assert.equal(resolveLightSubagentModel("claude-code", "worker", defaultRouting), "sonnet");
-  assert.equal(resolveLightSubagentModel("claude-code", "architect", defaultRouting), "opus");
+  assert.equal(resolveLightSubagentModel("claude-code", "architect", defaultRouting), "sonnet");
+  assert.equal(resolveLightSubagentModel("claude-code", "planner", defaultRouting), "sonnet");
+  assert.equal(resolveLightSubagentModel("claude-code", "designer", defaultRouting), "sonnet");
+  assert.equal(resolveLightSubagentModel("claude-code", "researcher", defaultRouting), "haiku");
 
   // Legacy config without lightSubagents still normalizes Antigravity models and never returns inherit
   const legacyCfg: RoutingConfig = {
     _asdVersion: "2.4.1",
     agents: defaultRouting.agents,
-    categories: defaultRouting.categories,
   };
   assert.equal(resolveLightSubagentModel("antigravity", "worker", legacyCfg), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "scout", legacyCfg), "flash_lite");
-  assert.equal(resolveLightSubagentModel("antigravity", "planner", legacyCfg), "flash");
+  assert.equal(resolveLightSubagentModel("antigravity", "planner", legacyCfg), "pro");
   assert.equal(resolveLightSubagentModel("antigravity", "architect", legacyCfg), "pro");
 });
 
@@ -613,7 +547,6 @@ test("resolveLightSubagentRoute & resolveNextLightSubagentFallback: supports str
       },
     },
     agents: defaultRouting.agents,
-    categories: defaultRouting.categories,
   };
 
   // 1. Object notation + harness-level fallback deduplication
@@ -697,9 +630,7 @@ test("detectLiveRuntimeCapabilities enables antigravity parallel_spawn when agy 
 
     const agRoute = resolveRoute(
       {
-        role: "worker",
-        category: "general",
-        difficulty: "low",
+        role: "scout", // scout heavy route = antigravity / gemini-3.8-flash-low
         isSubagentSpawn: true,
         mode: "parallel_spawn",
       },
@@ -716,10 +647,10 @@ test("detectLiveRuntimeCapabilities enables antigravity parallel_spawn when agy 
 });
 
 test("selectDiverseReviewer: honors cumulative excludedFamilies without falsely flagging single_model_family", () => {
-  // Proposer is claude, Reviewer 1 was gpt -> Reviewer 2 (architect) must pick glm (3rd family) instead of bouncing back to claude
+  // Proposer is claude, Reviewer 1 was gpt -> Reviewer 2 (planner) must pick glm (3rd family) instead of bouncing back to claude
   const selThird = selectDiverseReviewer(
     { harness: "claude-code", model: "claude-opus-5-5", modelFamily: "claude" },
-    "architect",
+    "planner",
     defaultRouting,
     undefined,
     ["claude", "gpt"]

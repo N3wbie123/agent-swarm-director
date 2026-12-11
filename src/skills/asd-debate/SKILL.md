@@ -10,7 +10,7 @@ description: ASD v2.7.0 adversarial debate workflow supporting internal LIGHT cr
 
 | Mode | Mechanism | When to Use |
 | :--- | :--- | :--- |
-| **`LIGHT`** | **Internal Subagent Debate**: fast adversarial critique inside the current harness via `asd-critic` (+ `asd-architect` for binding arbitration) on synced `routing.jsonc` models — no external CLI spawns. | Routine designs, scoped refactors, or quick validation within the active harness. |
+| **`LIGHT`** | **Internal Subagent Debate**: fast adversarial critique inside the current harness via `asd-critic` (+ `asd-planner` for binding arbitration) on synced `routing.jsonc` models — no external CLI spawns. | Routine designs, scoped refactors, or quick validation within the active harness. |
 | **`HEAVY`** | **Multi-Harness Cross-CLI Blind Debate**: `asd debate` CLI across `claude`, `opencode`, `codex`, `agy`, `agent`/`cursor-agent`. | High-risk architecture, security boundaries, or irreversible migrations requiring cross-model diversity. |
 
 ## 2. Debate Protocol
@@ -23,21 +23,21 @@ description: ASD v2.7.0 adversarial debate workflow supporting internal LIGHT cr
 
 ### Step 2 — Execute Debate
 
-**`LIGHT` Mode** — Strictly forbid running `asd debate` CLI; invoke native internal `asd-critic` (and `asd-architect` on conflict/`REJECT`):
+**`LIGHT` Mode** — Strictly forbid running `asd debate` CLI; invoke native internal `asd-critic` (and `asd-planner` on conflict/`REJECT`):
 <!-- @harness:opencode -->
-Use `task(subagent_type="asd-critic", ...)` for critique; escalate conflicts or `REJECT` to `task(subagent_type="asd-architect", ...)`.
+Use `task(subagent_type="asd-critic", ...)` for critique; escalate conflicts or `REJECT` to `task(subagent_type="asd-planner", ...)`.
 <!-- @end -->
 <!-- @harness:claude-code -->
-Use `Agent`/`Task` with `subagent_type: "asd-critic"` for critique; escalate conflicts or `REJECT` with `subagent_type: "asd-architect"`.
+Use `Agent`/`Task` with `subagent_type: "asd-critic"` for critique; escalate conflicts or `REJECT` with `subagent_type: "asd-planner"`.
 <!-- @end -->
 <!-- @harness:antigravity -->
-Use `invoke_subagent(TypeName="asd-critic", Model="{{LIGHT_CRITIC_MODEL}}", ...)` for critique; escalate conflicts or `REJECT` via `invoke_subagent(TypeName="asd-architect", Model="{{LIGHT_ARCHITECT_MODEL}}", ...)` (never `"inherit"`).
+Use `invoke_subagent(TypeName="asd-critic", Model="{{LIGHT_CRITIC_MODEL}}", ...)` for critique; escalate conflicts or `REJECT` via `invoke_subagent(TypeName="asd-planner", Model="{{LIGHT_PLANNER_MODEL}}", ...)` (never `"inherit"`).
 <!-- @end -->
 <!-- @harness:codex -->
-Invoke internal subagent `asd-critic` for critique; escalate conflicts or `REJECT` to `asd-architect`.
+Invoke internal subagent `asd-critic` for critique; escalate conflicts or `REJECT` to `asd-planner`.
 <!-- @end -->
 <!-- @harness:cursor -->
-Invoke internal subagent `asd-critic` for critique; escalate conflicts or `REJECT` to `asd-architect`.
+Invoke internal subagent `asd-critic` for critique; escalate conflicts or `REJECT` to `asd-planner`.
 <!-- @end -->
 
 Require this exact structured JSON verdict:
@@ -54,11 +54,11 @@ Require this exact structured JSON verdict:
 **`HEAVY` Mode** — Run `asd debate` CLI with `--files "path[:start-end],..."` and/or `--diff`, plus `--file <debate.json>` (or `--payload -`) or `--topic "<topic>" --proposal-file proposal.md` for cross-platform safety. When debating a planned task, pass `--task <taskId>` (alias `--task-id <taskId>`) to auto-inject non-`REJECT` constraints/decisions into `tasks.acceptance` and `.asd/PLAN.md`:
 ```bash
 asd debate --file <debate.json> --files "path[:start-end],..." --diff --harnesses "<h1,h2>" --count 3 --task <taskId>
-asd debate --topic "<topic>" --proposal-file proposal.md --files "path[:start-end],..." --roles "critic,architect,planner" [--task <taskId>]
+asd debate --topic "<topic>" --proposal-file proposal.md --files "path[:start-end],..." --roles "critic,planner" [--task <taskId>]
 ```
 `--file <debate.json>` / `--payload -` JSON keys (`asd debate schema` / `asd debate --help` for full details):
 ```json
-{"topic":"<topic>","proposal":"<proposal>","files":["path[:start-end]"],"includeDiff":false,"harnesses":["claude-code","opencode"],"roles":["critic","architect"],"models":["opencode:model"],"count":3,"taskId":"T1.1"}
+{"topic":"<topic>","proposal":"<proposal>","files":["path[:start-end]"],"includeDiff":false,"harnesses":["claude-code","opencode"],"roles":["critic","planner"],"models":["opencode:model"],"count":3,"taskId":"T1.1"}
 ```
 Required keys: `topic`, `proposal` (unless supplied via `--topic` / `--proposal` / `--proposal-file`). All other keys are optional.
 

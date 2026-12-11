@@ -84,8 +84,6 @@ export function buildPromptForTask(
     `Title: ${task.title}`,
     `Track: ${task.track}`,
     `Role: ${task.role}`,
-    `Category: ${task.category}`,
-    `Difficulty: ${task.difficulty}`,
     "",
     "## Allowed Target Files",
     targetFiles.length > 0 ? targetFiles.map((f) => `- ${f}`).join("\n") : "- None specified",

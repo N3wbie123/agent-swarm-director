@@ -2,7 +2,7 @@
 
 [English](./ROUTING_GUIDE.md) | **한국어** | [📖 README로 돌아가기](./README_ko.md)
 
-ASD(Agent Swarm Director v2.7.0)는 3트랙 실행 체계에 따라 모델을 라우팅합니다: **`DIRECT`**(메인 세션 직접 수행), **`LIGHT` 모드**(`lightSubagents` — 현재 하네스 내부 서브에이전트 위임), **`HEAVY` 모드**(`agents` & `categories` — 외부 ACP/CLI 병렬 프로세스 스폰 및 교차 모델 블라인드 디베이트).
+ASD(Agent Swarm Director v2.7.0)는 3트랙 실행 체계에 따라 모델을 라우팅합니다: **`DIRECT`**(메인 세션 직접 수행), **`LIGHT` 모드**(`lightSubagents` — 현재 하네스 내부 서브에이전트 위임), **`HEAVY` 모드**(`agents` — 외부 ACP/CLI 병렬 프로세스 스폰 및 교차 모델 블라인드 디베이트). 라우팅은 **단일 축**입니다 — 태스크의 `role`(`planner` · `worker` · `scout` · `critic` · `designer` · `researcher`)이 경로를 선택하며, 별도의 category/difficulty 축은 없습니다.
 
 ---
 
@@ -27,7 +27,7 @@ ASD는 다음 순서로 `routing.jsonc`를 읽어 들입니다:
 
 ## 2. `LIGHT` 모드 vs `HEAVY` 모드 라우팅 구조 한눈에 보기
 
-| 구분 | `lightSubagents` (`LIGHT` 모드 전용) | `agents` & `categories` / `heavyRouting` (`HEAVY` 모드 전용) |
+| 구분 | `lightSubagents` (`LIGHT` 모드 전용) | `agents` / `heavyRouting.agents` (`HEAVY` 모드 전용) |
 | :--- | :--- | :--- |
 | **작동 시점** | 단일 하네스 내부 서브에이전트 위임 (`invoke_subagent`, `Task`, `task`), `PreToolUse` 모델 강제 치환(`overwrite`), `asd sync` 에이전트 파일 생성 | `asd dispatch --mode parallel_spawn` (외부 CLI 멀티프로세스 스폰), `asd debate` (크로스 하네스 토론) |
 | **하네스 전환 여부** | **현재 실행 중인 하네스 고정** (예: Antigravity 안에서는 Antigravity 서브에이전트만 실행) | **하네스 간 교차 실행 가능** (예: 1순위 OpenCode 실패 시 2순위 Codex CLI로 폴백) |
@@ -37,7 +37,7 @@ ASD는 다음 순서로 `routing.jsonc`를 읽어 들입니다:
 
 ## 3. `lightSubagents` 설정 방법 (`LIGHT` 모드 + Fallback 지정)
 
-`lightSubagents`는 각 하네스(`antigravity`, `claude-code`, `opencode`, `codex`, `cursor`) 내부에서 5대 역할(`scout`, `worker`, `planner`, `architect`, `critic`) 및 기본 모델(`defaultModel`)이 사용할 모델과 **동일 하네스 내 폴백(Fallback) 모델 순서**를 정의합니다.
+`lightSubagents`는 각 하네스(`antigravity`, `claude-code`, `opencode`, `codex`, `cursor`) 내부에서 6개 역할(`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`) 및 기본 모델(`defaultModel`)이 사용할 모델과 **동일 하네스 내 폴백(Fallback) 모델 순서**를 정의합니다.
 
 ### 3.1. 지원하는 3가지 표기법 (혼용 가능)
 
@@ -64,7 +64,7 @@ ASD는 다음 순서로 `routing.jsonc`를 읽어 들입니다:
 
 1. **JSON 표기 형태 차이 (`"문자열"` vs `{ "model", "fallbacks" }`)**:
    - 기본 생성된 `routing.jsonc`에서 `antigravity`와 `claude-code`는 역할별 기본 폴백이 있어서 `{ "model": "...", "fallbacks": [...] }` 객체 형태로 적혀 있고, `opencode`는 기본 폴백이 비어 있어 `"scout": "glm-5"` 단축 문자열 형태로 적혀 있을 뿐입니다.
-   - **5개 하네스 모두** 3.1절의 3가지 표기법(단일 문자열 / 배열 / `{ model, fallbacks }` 객체)과 역할별 키(`scout`, `worker`, `planner`, `architect`, `critic`, `defaultModel`)를 **100% 동일하게 지원**합니다.
+   - **5개 하네스 모두** 3.1절의 3가지 표기법(단일 문자열 / 배열 / `{ model, fallbacks }` 객체)과 역할별 키(`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`, `defaultModel`)를 **100% 동일하게 지원**합니다.
 2. **하네스별 허용 모델 식별자 규격 차이**:
 
 | 하네스 | 허용되는 모델 값 형식 | 이유 및 동작 원리 |
@@ -85,8 +85,9 @@ ASD는 다음 순서로 `routing.jsonc`를 읽어 들입니다:
     "antigravity": {
       "scout": { "model": "flash_lite", "fallbacks": ["flash"] },
       "worker": { "model": "flash", "fallbacks": ["flash_lite", "pro"] },
-      "planner": ["flash", "pro"],
-      "architect": { "model": "pro", "fallbacks": ["flash"] },
+      "planner": { "model": "pro", "fallbacks": ["flash"] },
+      "designer": { "model": "flash", "fallbacks": ["pro"] },
+      "researcher": { "model": "flash_lite", "fallbacks": ["flash"] },
       "critic": { "model": "pro", "fallbacks": ["flash"] },
       "defaultModel": "flash",
       "fallbacks": ["flash_lite"]
@@ -97,7 +98,8 @@ ASD는 다음 순서로 `routing.jsonc`를 읽어 들입니다:
       "scout": { "model": "haiku", "fallbacks": ["sonnet"] },
       "worker": { "model": "sonnet", "fallbacks": ["haiku", "opus"] },
       "planner": { "model": "sonnet", "fallbacks": ["opus"] },
-      "architect": { "model": "opus", "fallbacks": ["sonnet"] },
+      "designer": { "model": "sonnet", "fallbacks": ["haiku"] },
+      "researcher": { "model": "haiku", "fallbacks": ["sonnet"] },
       "critic": { "model": "opus", "fallbacks": ["sonnet"] },
       "defaultModel": "sonnet",
       "fallbacks": ["haiku"]
@@ -111,7 +113,8 @@ ASD는 다음 순서로 `routing.jsonc`를 읽어 들입니다:
         "fallbacks": ["nvidia/deepseek-ai/deepseek-v4.1-flash", "glm-5"]
       },
       "planner": "nvidia/z-ai/glm-5.3-flash",
-      "architect": "nvidia/z-ai/glm-5.3-flash",
+      "designer": "nvidia/z-ai/glm-5.3-flash",
+      "researcher": "nvidia/z-ai/glm-5.3-flash",
       "critic": "nvidia/z-ai/glm-5.3-flash",
       "defaultModel": "nvidia/z-ai/glm-5.3-flash",
       "fallbacks": ["glm-5"]
@@ -150,14 +153,16 @@ Antigravity의 `PreToolUse` 훅은 `asd-*` 에이전트뿐만 아니라 OMO 등 
 
 ---
 
-## 4. `HEAVY` 모드 설정 방법 (`agents` & `categories` 또는 `heavyRouting`)
+## 4. `HEAVY` 모드 설정 방법 (`agents` 또는 `heavyRouting`)
 
-외부 CLI를 멀티프로세스 + Git Worktree로 띄우는 `HEAVY` 모드(`asd dispatch --mode parallel_spawn` 및 `asd debate`)는 기존 `agents`와 `categories` 블록(또는 `heavyRouting: { agents, categories }` 래퍼)을 사용합니다.
+외부 CLI를 멀티프로세스 + Git Worktree로 띄우는 `HEAVY` 모드(`asd dispatch --mode parallel_spawn` 및 `asd debate`)는 `agents` 블록(또는 하위 호환을 위한 `heavyRouting: { agents }` 래퍼)을 사용합니다.
 
-- **`agents`**: 전문 역할(`planner`, `architect`, `worker`, `scout`, `critic`)별 1순위 하네스/모델 및 크로스 하네스 `fallbacks` 배열
-- **`categories`**:
-  - 도메인 카테고리: `visual-ui`, `design`, `research`, `writing`, `general`
-  - 난이도 티어(`worker` + `general`일 때 사용): `low`, `medium`, `high`
+- **`agents`**: 역할(`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`)별 1순위 하네스/모델 및 크로스 하네스 `fallbacks` 배열
+- **`categories` 축은 제거되었습니다.** 과거의 도메인 카테고리(`visual-ui`/`design`/`research`/`writing`/`general`)와 난이도 티어(`low`/`medium`/`high`)는 삭제되었습니다. 라우팅은 역할 단위로만 이루어집니다:
+  - UI/시각 작업 → `role: "designer"` 지정 (예: Claude Sonnet으로 라우팅)
+  - 리서치/대량 독해 → `role: "researcher"` 지정 (예: DeepSeek로 라우팅)
+  - 일반 구현 → `role: "worker"`
+- **레거시 설정도 그대로 동작합니다**: 예전 `routing.jsonc`의 `categories` 블록이나 `agents.architect` 키가 남아 있어도 파싱 오류 없이 로드됩니다. 레거시 항목은 로드 시 현대 역할로 접힙니다(`architect` → `planner`, `visual-ui`/`design` → `designer`, `research`/`writing` → `researcher`). 남은 `categories` 블록은 무시됩니다.
 
 ```jsonc
 {
@@ -169,6 +174,22 @@ Antigravity의 `PreToolUse` 훅은 `asd-*` 에이전트뿐만 아니라 OMO 등 
       "fallbacks": [
         { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" },
         { "harness": "claude-code", "model": "claude-sonnet-4-6", "modelFamily": "claude" }
+      ]
+    },
+    "designer": {
+      "harness": "claude-code",
+      "model": "claude-sonnet-4-6",
+      "modelFamily": "claude",
+      "fallbacks": [
+        { "harness": "antigravity", "model": "gemini-4-carbon-high", "modelFamily": "gemini" }
+      ]
+    },
+    "researcher": {
+      "harness": "opencode",
+      "model": "nvidia/deepseek-ai/deepseek-v4.1-flash",
+      "modelFamily": "deepseek",
+      "fallbacks": [
+        { "harness": "codex", "model": "gpt-6-luna", "modelFamily": "gpt" }
       ]
     }
   }
@@ -187,9 +208,9 @@ Antigravity의 `PreToolUse` 훅은 `asd-*` 에이전트뿐만 아니라 OMO 등 
    asd debate --topic "아키텍처 검증" --proposal "..." --harnesses "opencode,codex,claude-code" --diff
    ```
 2. **`routing.jsonc` 역할 기반 배정 (`--roles`)**:
-   - `routing.jsonc`의 `agents`에 정의된 역할(`critic`, `architect`, `planner`, `worker`, `scout`)을 골라 배정합니다.
+   - `routing.jsonc`의 `agents`에 정의된 역할(`critic`, `planner`, `worker`, `scout`, `designer`, `researcher`)을 골라 배정합니다.
    ```bash
-   asd debate --topic "보안 및 설계 검토" --proposal "..." --roles "critic,architect,planner" --diff
+   asd debate --topic "보안 및 설계 검토" --proposal "..." --roles "critic,planner" --diff
    ```
 3. **참여 에이전트 수 지정 (`--count`) 또는 모델 직접 지정 (`--models`)**:
    ```bash
@@ -197,7 +218,7 @@ Antigravity의 `PreToolUse` 훅은 `asd-*` 에이전트뿐만 아니라 OMO 등 
    asd debate --topic "설계 검토" --proposal "..." --count 3
 
    # 역할@하네스:모델 직접 지정
-   asd debate --topic "설계 검토" --proposal "..." --models "critic@opencode:nvidia/z-ai/glm-5.3-flash,architect@codex:gpt-6.1-sol"
+   asd debate --topic "설계 검토" --proposal "..." --models "critic@opencode:nvidia/z-ai/glm-5.3-flash,planner@codex:gpt-6.1-sol"
    ```
 
 ---

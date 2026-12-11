@@ -729,7 +729,8 @@ function inferDesiredTier(desiredModel: string, hint: string): "low" | "medium" 
     return "low";
   }
   if (
-    h === "architect" ||
+    h === "planner" ||
+    h === "architect" || // legacy role key still present in old routing.jsonc files
     h === "critic" ||
     h === "high" ||
     h === "visual-ui" ||
@@ -769,7 +770,11 @@ export function selectBestAvailableModel(
   if (exactSuffix) return exactSuffix;
 
   // 2. Specialized research / DeepSeek family preference
-  if (desiredLower.includes("deepseek") || hint.toLowerCase() === "research") {
+  if (
+    desiredLower.includes("deepseek") ||
+    hint.toLowerCase() === "research" ||
+    hint.toLowerCase() === "researcher"
+  ) {
     const ds = pool.find((m) => m.toLowerCase().includes("deepseek"));
     if (ds) return ds;
   }

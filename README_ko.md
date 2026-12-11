@@ -24,7 +24,7 @@
 - **OpenCode V2 정식 지원 및 공용 비동기 Dispatch (`--async`)** — OpenCode V2(`opencode v2.x`)와 동결된 레거시 V1(`1.x`)을 자동 감지하여 무의존성 V2 정책 가드(`~/.config/opencode/plugins/asd-guard/index.js`), 네이티브 `opencode acp` / `--auto` / `session_v2` 트랜스크립트와 V2 네이티브 백그라운드 실행을 지원하며, 모든 하네스에서 공용 `--async` + `asd wait`도 유지합니다 ([OpenCode V1/V2 지원 정책](./docs/OPENCODE_V1_V2_MIGRATION_PLAN_ko.md)).
 - **3트랙 실행 체계 (`DIRECT` / `LIGHT` / `HEAVY`)** — 1~3개 파일의 순차 작업은 메인 세션에서 직접 처리(`DIRECT`)하고, 단일 하네스 내부 전문 위임은 파일 겹침 검증과 함께 수행(`LIGHT`), 대규모 병렬 작업은 격리된 Git 워크트리와 뮤텍스 직렬화 병합(`HEAVY`)으로 안전하게 동시 실행합니다.
 - **블라인드 교차 모델 적대적 토론 (`asd debate`)** — 서로 다른 모델 패밀리(`claude`, `gpt`, `gemini`, `glm`, `deepseek`)가 코드 슬라이스·Diff를 바탕으로 1라운드 블라인드 비평 후 2라운드 심판 판결을 통해 필수 제약 조건을 도출합니다.
-- **하네스 맞춤형 글로벌 동기화 (`asd sync`)** — 대상 하네스에 필요한 호출 구문과 `routing.jsonc` 모델 티어만 조건부 렌더링한 스킬, 5대 전문 에이전트(`planner`, `architect`, `worker`, `scout`, `critic`), 공식 CLI 안내를 포함한 `PreToolUse` 보안 훅, 부족한 외부 카탈로그 MCP 도구만 사용자 홈 설정에 깔끔하게 동기화합니다.
+- **하네스 맞춤형 글로벌 동기화 (`asd sync`)** — 대상 하네스에 필요한 호출 구문과 `routing.jsonc` 모델 티어만 조건부 렌더링한 스킬, 6대 전문 에이전트(`planner`, `worker`, `scout`, `critic`, `designer`, `researcher`), 공식 CLI 안내를 포함한 `PreToolUse` 보안 훅, 부족한 외부 카탈로그 MCP 도구만 사용자 홈 설정에 깔끔하게 동기화합니다.
 - **모듈형 CLI 오케스트레이터 및 계측 (`src/orchestrator/`)** — `asd plan|dispatch|verify|debate` 인프로세스 오케스트레이션, `asd plan schema`, 3-Strike 검증 에스컬레이션 힌트, 로그 포인터 기반 테스트 출력 요약, SQLite·`asd status`·`.asd/summary.md` 토큰/비용/재시도 계측, 경량 3트랙 궤적 평가(`npm run eval:trajectory`)를 제공합니다.
 - **외부 GUI / TUI 연동 SDK** — 로컬 세션 통합 탐색(`discoverProjectCliSessions`), 대화 기록 4분류 파싱(`readHarnessTranscript`), 실시간 스트리밍 실행(`runDriverTurn`), 세션 승격·하강(`promoteCliSessionToAsd` / `demoteAsdSession`) API를 제공합니다.
 
@@ -145,7 +145,7 @@ OpenCode **V2(`2.x`)**가 정식 지원 대상(`plugins/asd-guard/index.js`, `op
 
 - ⚡ **[ACP 아키텍처 및 추후 GUI 로드맵 (`docs/ACP_ROADMAP_ko.md`)](./docs/ACP_ROADMAP_ko.md)** — 무의존성 ACP v1/v2 구조, OpenCode V2 네이티브 ACP 및 레거시 V1 `--async` 완료 콜백, 브리지 안내, GUI(`runDriverTurn`) 체크리스트
 - 🔄 **[OpenCode V1/V2 지원 정책 및 이주 계획 (`docs/OPENCODE_V1_V2_MIGRATION_PLAN_ko.md`)](./docs/OPENCODE_V1_V2_MIGRATION_PLAN_ko.md)** — V2 정식 지원 구조, 동결된 V1 격리 범위, EOL/사용률 기반 V1 제거 트리거
-- 🧭 **[모델 라우팅 가이드 (`ROUTING_GUIDE_ko.md`)](./ROUTING_GUIDE_ko.md)** — `~/.asd/routing.jsonc`의 `lightSubagents`, `agents`, `categories`, 폴백 체인, `thinkingEffort` 설정법
+- 🧭 **[모델 라우팅 가이드 (`ROUTING_GUIDE_ko.md`)](./ROUTING_GUIDE_ko.md)** — `~/.asd/routing.jsonc`의 `lightSubagents`, `agents`, 폴백 체인, `thinkingEffort` 설정법
 - 🏛️ **[프로젝트 아키텍처 및 코드 레퍼런스 (`PROJECT_STATUS_ko.md`)](./PROJECT_STATUS_ko.md)** — 디렉토리 구조, 단일 SQLite DB 스키마, 모듈·함수별 상세 해설
 - 🔌 **[외부 SDK, 하네스 저장소 및 DB 레퍼런스 (`EXTERNAL_SDK_REFERENCE_ko.md`)](./EXTERNAL_SDK_REFERENCE_ko.md)** — **ASD-Nexus** 등 외부 클라이언트 연동을 위한 Node.js SDK 계약, 단일 DB 명세 및 5대 하네스 실측 스트리밍·저장소 스펙
 - 🤖 **[AI 에이전트 작업 프롬프트 (`AI_WORKFLOW_PROMPT_ko.md`)](./AI_WORKFLOW_PROMPT_ko.md)** — AI 코딩 에이전트 온보딩용 복사·붙여넣기 규칙 프롬프트

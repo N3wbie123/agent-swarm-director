@@ -14,7 +14,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { parseJsonc } from "./jsonc.ts";
-import { ASD_VERSION, type RoutingConfig } from "./types.ts";
+import { ASD_VERSION, type RouteEntry, type RoutingConfig } from "./types.ts";
 
 /** Resolve the closest EXISTING ancestor of targetPath via realpathSync.native,
  * then re-join the remaining (possibly non-existent) segments.
@@ -177,18 +177,59 @@ export function resolveAsdPaths(projectRoot: string, homeDir?: string): AsdPaths
  */
 export function normalizeRoutingConfigObject(raw: RoutingConfig): RoutingConfig {
   if (!raw || typeof raw !== "object") return raw;
-  const agents =
-    raw.agents ??
+  const rawAgents = (raw.agents ??
     raw.heavyRouting?.agents ??
-    ({} as Record<string, unknown>);
-  const categories =
-    raw.categories ??
-    raw.heavyRouting?.categories ??
-    ({} as Record<string, unknown>);
+    {}) as Record<string, RouteEntry>;
+  const legacyCategories = (raw.heavyRouting?.categories ??
+    (raw as { categories?: Record<string, RouteEntry> }).categories ??
+    {}) as Record<string, RouteEntry>;
+
+  // Fold legacy role keys / category routes onto the current role set so old
+  // routing.jsonc files keep working without edits:
+  //   architect -> planner, visual-ui/design -> designer, research/writing -> researcher
+  const agents: Record<string, RouteEntry> = { ...rawAgents };
+  const pick = (...keys: string[]): RouteEntry | undefined => {
+    for (const key of keys) {
+      const entry = agents[key] ?? legacyCategories[key];
+      if (entry) return entry;
+    }
+    return undefined;
+  };
+  if (!agents["planner"]) {
+    const legacy = pick("architect");
+    if (legacy) agents["planner"] = legacy;
+  }
+  if (!agents["designer"]) {
+    const legacy = pick("visual-ui", "design");
+    if (legacy) agents["designer"] = legacy;
+  }
+  if (!agents["researcher"]) {
+    const legacy = pick("research", "writing");
+    if (legacy) agents["researcher"] = legacy;
+  }
+
+  // Fold legacy lightSubagents role keys the same way.
+  const lightSubagents = raw.lightSubagents
+    ? Object.fromEntries(
+        Object.entries(raw.lightSubagents).map(([harness, cfg]) => {
+          if (!cfg || typeof cfg !== "object") return [harness, cfg];
+          const folded = { ...cfg } as Record<string, unknown>;
+          const fold = (from: string, to: string) => {
+            if (folded[to] === undefined && folded[from] !== undefined) {
+              folded[to] = folded[from];
+            }
+            delete folded[from];
+          };
+          fold("architect", "planner");
+          return [harness, folded];
+        })
+      )
+    : raw.lightSubagents;
+
   return {
     ...raw,
     agents: agents as RoutingConfig["agents"],
-    categories: categories as RoutingConfig["categories"],
+    ...(lightSubagents ? { lightSubagents: lightSubagents as RoutingConfig["lightSubagents"] } : {}),
   };
 }
 
