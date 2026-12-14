@@ -332,7 +332,7 @@ describe("Harness Adapters", () => {
       // Managed tool added in official matcher+hooks schema
       assert.equal(
         hooks.PreToolUse[1]?.matcher,
-        "Write|Edit|MultiEdit|NotebookEdit|Bash"
+        "Read|Write|Edit|MultiEdit|NotebookEdit|Bash"
       );
       assert.equal(hooks.PreToolUse[1]?.hooks[0]?.type, "command");
       assert.ok(hooks.PreToolUse[1]?.hooks[0]?.command.includes("/path/to/asd-cli"));

@@ -126,6 +126,10 @@ describe("checkProtectedPath (case-normalized)", () => {
     assert.equal(checkProtectedPath(".Env.production").protected, true);
     assert.equal(checkProtectedPath("config/.env.test").protected, true);
     assert.equal(checkProtectedPath("sub/.ENV").protected, true);
+    assert.equal(checkProtectedPath(".env.example.local").protected, true);
+    assert.equal(checkProtectedPath(".env.example").protected, false);
+    assert.equal(checkProtectedPath(".env.sample").protected, false);
+    assert.equal(checkProtectedPath(".env.template").protected, false);
   });
 
   test("100% blocks secret key & certificate files (*.pem, *.key, id_rsa)", () => {
@@ -683,7 +687,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.equal(gitCloneUrl.allowed, true);
   });
 
-  test("blocks .env / .env.* file accesses while allowing process.env and import.meta.env (F12)", () => {
+  test("blocks direct .env inspection/exfiltration/mutation while allowing runtime execution loading and process.env (F12)", () => {
     const rootDir = makeTmpDir();
     const metaPath = path.join(rootDir, "meta.json");
     fs.writeFileSync(
@@ -694,9 +698,12 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
         worktreePath: rootDir,
       })
     );
-    const env = {
+    const subEnv = {
       ASD_SESSION_ROLE: "subagent",
       ASD_SUBAGENT_META: metaPath,
+      ASD_PROJECT_ROOT: rootDir,
+    };
+    const mainEnv = {
       ASD_PROJECT_ROOT: rootDir,
     };
 
@@ -706,19 +713,46 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       "cat .env.local",
       "cat config/.env.production",
       "cat .\\config\\.env",
-      "node --env-file=.env app.js",
-      'source ".env"',
       "head '.env.test'",
+      "grep SECRET .env",
+      "rg KEY .env",
+      "Get-Content .env.production",
+      'source "."env && npm test',
+      "source .env && env",
+      "source .env && printenv",
+      "source .env && echo $API_KEY",
+      'source .env && printf "%s" "$SECRET"',
+      "source .env && export -p",
+      "source .env && set",
+      'source .env && node -e "console.log(process.env.SECRET)"',
+      'node --env-file=.env -e "console.log(process.env.SECRET)"',
+      'node --env-file=.env -p "process.env"',
+      "dotenv -e .env -- printenv",
+      "dotenv -e .env -- env",
+      "dotenv -e .env -- sh -c 'echo $API_KEY'",
+      "dotenvx get API_KEY -f .env",
+      "echo SECRET=1 > .env",
+      "rm .env",
+      "cp .env .env.bak",
+      "ls .env | xargs cat",
+      "Get-Item .env | Get-Content",
+      "Get-Item .env | % { Get-Content $_ }",
+      "Get-ChildItem .env | Select-String KEY",
     ];
 
     for (const command of blockedCommands) {
-      const res = evaluatePreToolUse(
-        { tool: "bash", command },
-        DEFAULT_HARNESS_TOOL_MANIFEST,
-        env
-      );
-      assert.equal(res.allowed, false, `Expected blocked command: ${command}`);
-      assert.match(res.reason ?? "", /protected \.env/i);
+      for (const activeEnv of [subEnv, mainEnv]) {
+        const res = evaluatePreToolUse(
+          { tool: "bash", command },
+          DEFAULT_HARNESS_TOOL_MANIFEST,
+          activeEnv
+        );
+        assert.equal(res.allowed, false, `Expected blocked command: ${command}`);
+        assert.match(res.reason ?? "", /protected \.env/i);
+        assert.match(res.reason ?? "", /\[ASD Policy Guard — \.env Secret Protection\]/);
+        assert.match(res.reason ?? "", /DO NOT abort or assume env vars are unavailable/);
+        assert.doesNotMatch(res.reason ?? "", /DO NOT bypass via shell\/python\/powershell/);
+      }
     }
 
     const allowedCommands = [
@@ -726,15 +760,79 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       'rg "import.meta.env"',
       'node -e "console.log(process.env.HOME)"',
       "cat src/environment.ts",
+      "cat .env.example",
+      'grep -rn "API_KEY" --exclude=".env*" src/',
+      'rg --glob "!.env*" "API_KEY"',
+      "robocopy src dst /E /XF .env .env.*",
+      "Test-Path .env",
+      "Test-Path -Path .env.local",
+      "ls .env",
+      "ls -la .env.production",
+      "dir .env",
+      "stat .env",
+      "test -f .env",
+      "[ -f .env ] && echo found",
+      "[[ -f .env ]] && echo ok",
+      "Get-Item .env",
+      "if exist .env echo found",
+      "node --env-file=.env app.js",
+      "node --env-file .env.local --test",
+      "node --env-file=.env server.js -p 3000",
+      "node --env-file-if-exists=.env src/index.ts",
+      "bun --env-file=.env run dev",
+      "deno run --env-file=.env main.ts",
+      "tsx --env-file=.env src/index.ts",
+      'source ".env"',
+      "source .env && npm test",
+      "set -a && source .env && set +a && pytest",
+      ". .env && npm run build",
+      "dotenv -e .env -- npm test",
+      "npx dotenv-cli -e .env.test -- vitest",
+      "dotenvx run -f .env -- node server.js",
+      "env-cmd -f .env.local npm run build",
+      "docker compose --env-file .env up -d",
+      "uv run --env-file .env pytest",
     ];
 
     for (const command of allowedCommands) {
-      const res = evaluatePreToolUse(
-        { tool: "bash", command },
-        DEFAULT_HARNESS_TOOL_MANIFEST,
-        env
-      );
-      assert.equal(res.allowed, true, `Expected allowed command: ${command}`);
+      for (const activeEnv of [subEnv, mainEnv]) {
+        const res = evaluatePreToolUse(
+          { tool: "bash", command },
+          DEFAULT_HARNESS_TOOL_MANIFEST,
+          activeEnv
+        );
+        assert.equal(res.allowed, true, `Expected allowed command: ${command} (${res.reason ?? ""})`);
+      }
+    }
+
+    // File Read tools block direct inspection of .env while allowing .env.example and .asd/PLAN.md
+    const readBlockedCases = [
+      { harness: "claude-code", tool_name: "Read", tool_input: { file_path: path.join(rootDir, ".env") } },
+      { harness: "antigravity", tool_name: "read_file", tool_input: { Path: path.join(rootDir, ".env.local") } },
+      { harness: "antigravity", tool_name: "view_file", tool_input: { AbsolutePath: path.join(rootDir, ".env.production") } },
+      { harness: "opencode", tool_name: "read", tool_input: { filePath: ".env" } },
+      { harness: "cursor", tool_name: "Read", tool_input: { path: "config/.env" } },
+    ];
+    for (const payload of readBlockedCases) {
+      for (const activeEnv of [subEnv, mainEnv]) {
+        const res = evaluatePreToolUse(payload, DEFAULT_HARNESS_TOOL_MANIFEST, activeEnv);
+        assert.equal(res.allowed, false, `Expected Read tool blocked for ${payload.tool_name}`);
+        assert.match(res.reason ?? "", /\[ASD Policy Guard — \.env Secret Protection\]/);
+        assert.match(res.reason ?? "", /DO NOT abort or assume env vars are unavailable/);
+        assert.doesNotMatch(res.reason ?? "", /DO NOT bypass via shell\/python\/powershell/);
+      }
+    }
+
+    const readAllowedCases = [
+      { harness: "claude-code", tool_name: "Read", tool_input: { file_path: path.join(rootDir, ".env.example") } },
+      { harness: "antigravity", tool_name: "read_file", tool_input: { Path: path.join(rootDir, ".asd", "PLAN.md") } },
+      { harness: "opencode", tool_name: "read", tool_input: { filePath: "src/index.ts" } },
+    ];
+    for (const payload of readAllowedCases) {
+      for (const activeEnv of [subEnv, mainEnv]) {
+        const res = evaluatePreToolUse(payload, DEFAULT_HARNESS_TOOL_MANIFEST, activeEnv);
+        assert.equal(res.allowed, true, `Expected Read tool allowed for ${JSON.stringify(payload.tool_input)}`);
+      }
     }
   });
 

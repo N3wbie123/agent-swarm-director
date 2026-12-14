@@ -1256,4 +1256,70 @@ describe("summarizeTestOutput & oversized test output capping", () => {
     assert.equal(isInPlaceTrack("HEAVY"), false);
     assert.equal(isInPlaceTrack(undefined), false);
   });
+
+  test("HEAVY worktree mirrors untracked root .env for runtime execution, never commits it, and rejects tampering", async () => {
+    const root = makeTmpDir("asd-wt-env-");
+    initGitRepo(root);
+    fs.writeFileSync(path.join(root, ".gitignore"), ".env\n.env.*\n!.env.example\n", "utf8");
+    fs.writeFileSync(path.join(root, ".env.example"), "APP_MODE=example\n", "utf8");
+    runGit(["add", "-A"], { cwd: root });
+    runGit(["commit", "-m", "add gitignore and env example"], { cwd: root });
+    prepareBaseline(root);
+
+    // Create untracked secret .env in project root (not committed)
+    fs.writeFileSync(path.join(root, ".env"), "APP_RUNTIME_FLAG=from_root_env\n", "utf8");
+
+    // 1. Worktree receives mirrored .env so verifyCmd can execute with it, and never commits .env
+    const wt = createTaskWorktree(root, 1, "T-ENV-OK");
+    assert.ok(wt.mirroredEnvFiles?.includes(".env"));
+    assert.equal(fs.existsSync(path.join(wt.wtPath, ".env")), true);
+
+    fs.mkdirSync(path.join(wt.wtPath, "src"), { recursive: true });
+    fs.writeFileSync(path.join(wt.wtPath, "src", "feature.ts"), "export const ok = true;\n", "utf8");
+
+    const okRes = await verifyAndMergeHeavyTask({
+      projectRoot: root,
+      turn: 1,
+      taskId: "T-ENV-OK",
+      title: "Feature using runtime .env",
+      wtPath: wt.wtPath,
+      branchName: wt.branchName,
+      allowedFiles: ["src/feature.ts"],
+      verifyCmd: `node --env-file=.env -e "process.exit(process.env.APP_RUNTIME_FLAG === 'from_root_env' ? 0 : 1)"`,
+    });
+
+    assert.equal(okRes.verified, true, `Expected HEAVY merge to succeed: ${okRes.error ?? ""}`);
+    assert.equal(okRes.status, "done");
+    // Verify .env was NOT committed into git history
+    const committedTree = runGit(["ls-tree", "-r", "--name-only", "HEAD"], { cwd: root }).stdout;
+    assert.ok(!committedTree.split(/\r?\n/).includes(".env"), ".env must never be committed");
+    assert.ok(committedTree.split(/\r?\n/).includes("src/feature.ts"));
+    // Verify root .env is untouched
+    assert.equal(fs.readFileSync(path.join(root, ".env"), "utf8"), "APP_RUNTIME_FLAG=from_root_env\n");
+
+    // 2. Tampering with mirrored .env inside worktree fails boundary check
+    const wtTamper = createTaskWorktree(root, 2, "T-ENV-TAMPER");
+    fs.writeFileSync(path.join(wtTamper.wtPath, ".env"), "APP_RUNTIME_FLAG=tampered\n", "utf8");
+    fs.writeFileSync(path.join(wtTamper.wtPath, "src", "feature.ts"), "export const ok = false;\n", "utf8");
+
+    const tamperRes = await verifyAndMergeHeavyTask({
+      projectRoot: root,
+      turn: 2,
+      taskId: "T-ENV-TAMPER",
+      title: "Tampered env should fail",
+      wtPath: wtTamper.wtPath,
+      branchName: wtTamper.branchName,
+      allowedFiles: ["src/feature.ts"],
+      verifyCmd: null,
+    });
+
+    assert.equal(tamperRes.verified, false);
+    assert.equal(tamperRes.status, "failed");
+    assert.ok(
+      (tamperRes.violations ?? []).some((v) => v.includes(".env")),
+      `Expected .env violation, got: ${JSON.stringify(tamperRes.violations)}`
+    );
+    // Root .env remains untouched
+    assert.equal(fs.readFileSync(path.join(root, ".env"), "utf8"), "APP_RUNTIME_FLAG=from_root_env\n");
+  });
 });

@@ -23,6 +23,7 @@
  */
 
 import * as child_process from "node:child_process";
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ensureGitExclude, ensureProjectInitialized, getGitExcludePath, normalizePathForCompare } from "./config.ts";
@@ -33,7 +34,7 @@ import {
   withFileLockAsync,
   withFileLockSync,
 } from "./file-lock.ts";
-import { verifyChangedFilesBoundary } from "./policy.ts";
+import { isProtectedEnvBasename, verifyChangedFilesBoundary } from "./policy.ts";
 import { hasLeakedSecrets } from "./redact.ts";
 import { renderPlanMd, renderSessionSummaryMd } from "./render.ts";
 import { finalizeSubagentArtifacts } from "./spawner.ts";
@@ -67,6 +68,7 @@ export interface TaskWorktreeInfo {
   turn: number;
   taskId: string;
   hasNodeModulesJunction: boolean;
+  mirroredEnvFiles?: string[];
   warning?: string;
 }
 
@@ -420,10 +422,12 @@ export function getChangedFiles(cwd: string): string[] {
 
   const lines = res.stdout.split(/\r?\n/);
   const files: string[] = [];
+  const mirroredEnvManifest = getMirroredWorktreeEnvManifest(cwd);
 
   for (const line of lines) {
     if (!line || line.trim() === "") continue;
     // Porcelain status line: 2 status characters + space + path
+    const statusCode = line.length >= 2 ? line.slice(0, 2) : "";
     let filePath = line.length > 3 ? line.slice(3).trim() : line.trim();
 
     // Strip wrapping quotes if git returned them
@@ -452,6 +456,14 @@ export function getChangedFiles(cwd: string): string[] {
       normalized.startsWith(".omo/")
     ) {
       continue;
+    }
+
+    // Ignore unmodified ASD-mirrored runtime `.env*` files placed inside worktrees
+    if (statusCode === "??" && mirroredEnvManifest[normalized]) {
+      const currentHash = computeFileSha256(path.join(cwd, normalized));
+      if (currentHash && currentHash === mirroredEnvManifest[normalized]) {
+        continue;
+      }
     }
 
     files.push(normalized);
@@ -1257,14 +1269,157 @@ export function createTaskWorktree(
     ensureGitExclude(wtPath, "/node_modules");
   }
 
+  // Mirror untracked root `.env*` files into the worktree for runtime execution
+  // (tracked for integrity verification and deleted before git add -A / cleanup).
+  const mirroredEnvFiles = mirrorRootEnvFilesToWorktree(projectRoot, wtPath);
+
   return {
     wtPath,
     branchName,
     turn,
     taskId,
     hasNodeModulesJunction,
+    ...(mirroredEnvFiles.length > 0 ? { mirroredEnvFiles } : {}),
     warning: junctionWarning,
   };
+}
+
+const MIRRORED_ENV_MANIFEST_NAME = "asd-mirrored-env.json";
+
+function computeFileSha256(filePath: string): string | null {
+  try {
+    const buf = fs.readFileSync(filePath);
+    return crypto.createHash("sha256").update(buf).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+function getMirroredEnvManifestPath(wtPath: string): string | null {
+  const gitDir = resolveWorktreeGitDir(wtPath);
+  if (!gitDir) return null;
+  return path.join(gitDir, MIRRORED_ENV_MANIFEST_NAME);
+}
+
+/**
+ * Reads the map of ASD-mirrored runtime `.env*` filenames -> original SHA-256 hashes
+ * stored inside the worktree's git metadata directory.
+ */
+export function getMirroredWorktreeEnvManifest(wtPath: string): Record<string, string> {
+  const manifestPath = getMirroredEnvManifestPath(wtPath);
+  if (!manifestPath || !fs.existsSync(manifestPath)) return {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      files?: Record<string, string>;
+    };
+    if (raw && raw.files && typeof raw.files === "object") {
+      return raw.files;
+    }
+  } catch {
+    // ignore corrupt manifest
+  }
+  return {};
+}
+
+/**
+ * Copies untracked root `.env` / `.env.*` secret files (excluding `.env.example`/`.sample`/`.template`)
+ * from `projectRoot` into `wtPath` so apps and tests running inside HEAVY worktrees can load
+ * runtime environment variables without modifying `projectRoot/.env`.
+ */
+export function mirrorRootEnvFilesToWorktree(
+  projectRoot: string,
+  wtPath: string
+): string[] {
+  const mirrored: Record<string, string> = {};
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.readdirSync(projectRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  for (const entry of entries) {
+    if (!isProtectedEnvBasename(entry.name)) continue;
+    const srcPath = path.join(projectRoot, entry.name);
+    const destPath = path.join(wtPath, entry.name);
+    // Never overwrite git-tracked or pre-existing files inside the worktree
+    if (fs.existsSync(destPath)) continue;
+    try {
+      const stat = fs.statSync(srcPath);
+      if (!stat.isFile()) continue;
+      fs.copyFileSync(srcPath, destPath);
+      const hash = computeFileSha256(destPath);
+      if (hash) {
+        mirrored[entry.name] = hash;
+      }
+    } catch {
+      // best-effort copy
+    }
+  }
+
+  const names = Object.keys(mirrored);
+  if (names.length > 0) {
+    const manifestPath = getMirroredEnvManifestPath(wtPath);
+    if (manifestPath) {
+      try {
+        fs.writeFileSync(
+          manifestPath,
+          JSON.stringify({ files: mirrored }, null, 2) + "\n",
+          "utf8"
+        );
+      } catch {
+        // best-effort
+      }
+    }
+  }
+
+  return names;
+}
+
+/**
+ * Returns any ASD-mirrored `.env*` files in `wtPath` whose content was modified or deleted
+ * during task execution (catches tampering even when `.env` is in `.gitignore`).
+ */
+export function findModifiedMirroredEnvFiles(wtPath: string): string[] {
+  const manifest = getMirroredWorktreeEnvManifest(wtPath);
+  const tampered: string[] = [];
+  for (const [name, expectedHash] of Object.entries(manifest)) {
+    const filePath = path.join(wtPath, name);
+    const currentHash = computeFileSha256(filePath);
+    if (!currentHash || currentHash !== expectedHash) {
+      tampered.push(name);
+    }
+  }
+  return tampered;
+}
+
+/**
+ * Removes all ASD-mirrored `.env*` files from `wtPath` and clears the manifest.
+ * Must be called immediately before `git add -A` and during worktree cleanup
+ * so runtime `.env` copies can never be committed.
+ */
+export function cleanupMirroredWorktreeEnvFiles(wtPath: string): void {
+  const manifestPath = getMirroredEnvManifestPath(wtPath);
+  const manifest = getMirroredWorktreeEnvManifest(wtPath);
+  for (const name of Object.keys(manifest)) {
+    const filePath = path.join(wtPath, name);
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    } catch {
+      // best-effort
+    }
+  }
+  if (manifestPath) {
+    try {
+      if (fs.existsSync(manifestPath)) {
+        fs.unlinkSync(manifestPath);
+      }
+    } catch {
+      // best-effort
+    }
+  }
 }
 
 /**
@@ -1411,6 +1566,7 @@ export function cleanupWorktree(
   cleanStaleWorktreeLock(wtPath, 0);
   const wtNm = path.join(wtPath, "node_modules");
   unlinkNodeModulesJunction(wtNm);
+  cleanupMirroredWorktreeEnvFiles(wtPath);
 
   // Remove worktree in git
   runGit(["worktree", "remove", "--force", wtPath], { cwd: projectRoot });
@@ -1480,10 +1636,13 @@ export async function verifyAndMergeHeavyTask(
 
   ensureGitUserIdentity(wtPath, projectRoot);
 
-  // 1. Boundary & Secret scan inside worktree (working tree union committed worktree changes)
+  // 1. Boundary & Secret scan inside worktree (working tree union committed worktree changes + mirrored env integrity)
   const workingChanges = getChangedFiles(wtPath);
   const committedChanges = getCommittedWorktreeChanges(projectRoot, wtPath);
-  const changedFiles = Array.from(new Set([...workingChanges, ...committedChanges]));
+  const tamperedEnvFiles = findModifiedMirroredEnvFiles(wtPath);
+  const changedFiles = Array.from(
+    new Set([...workingChanges, ...committedChanges, ...tamperedEnvFiles])
+  );
   const check = checkChangedFilesAndSecrets(changedFiles, allowedFiles, wtPath);
 
   if (!check.valid) {
@@ -1550,8 +1709,9 @@ export async function verifyAndMergeHeavyTask(
     };
   }
 
-  // 3. Remove node_modules junction immediately before git add -A
+  // 3. Remove node_modules junction and mirrored runtime .env files immediately before git add -A
   unlinkNodeModulesJunction(wtNm);
+  cleanupMirroredWorktreeEnvFiles(wtPath);
 
   // 5. Commit inside worktree (content-only commit message, no task ID prefix)
   const cleanTaskCommitMsg = formatTaskCommitMessage(title, options.summary);
@@ -2173,7 +2333,10 @@ export function inspectOrphanedWorktree(options: {
   cleanStaleWorktreeLock(options.wtPath, 0);
   const workingChanges = getChangedFiles(options.wtPath);
   const committedChanges = getCommittedWorktreeChanges(options.projectRoot, options.wtPath);
-  const changedFiles = Array.from(new Set([...workingChanges, ...committedChanges]));
+  const tamperedEnvFiles = findModifiedMirroredEnvFiles(options.wtPath);
+  const changedFiles = Array.from(
+    new Set([...workingChanges, ...committedChanges, ...tamperedEnvFiles])
+  );
 
   return {
     hasWorktree,
@@ -2421,6 +2584,7 @@ export function recoverOrphanedTasks(input: {
           ensureGitUserIdentity(projectRoot);
           cleanStaleWorktreeLock(wtPath, 0);
           unlinkNodeModulesJunction(path.join(wtPath, "node_modules"));
+          cleanupMirroredWorktreeEnvFiles(wtPath);
 
           const promoMsg = formatTaskCommitMessage(t.title, inspection.summary);
           runGit(["add", "-A"], { cwd: wtPath });

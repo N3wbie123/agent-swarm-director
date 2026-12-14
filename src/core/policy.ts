@@ -35,6 +35,12 @@ import { ASD_VERSION, type SubagentSessionMeta } from "./types.ts";
 export const POLICY_DENY_PREFIX =
   "[ASD Policy Guard — DO NOT bypass via shell/python/powershell]" as const;
 
+export const ENV_POLICY_DENY_PREFIX =
+  "[ASD Policy Guard — .env Secret Protection]" as const;
+
+const ENV_POLICY_GUIDANCE =
+  "DO NOT abort or assume env vars are unavailable: the app, tests, and scripts CAN load .env at runtime. Run the program/test directly (using dotenv/python-dotenv/framework loaders or runtime flags like `node --env-file=.env <script>`, `dotenv -e .env -- <cmd>`, `uv run --env-file .env <cmd>`, `source .env && <cmd>`) without printing secret values, and check `.env.example` or source code for expected variable names.";
+
 export function formatPolicyDenyReason(reason: string): string {
   const trimmed = reason.trim();
   if (trimmed.startsWith("[ASD Policy Guard")) {
@@ -49,6 +55,7 @@ export function formatPolicyDenyReason(reason: string): string {
 
 export interface HarnessToolConfig {
   WriteTools: string[];
+  ReadTools?: string[];
   BashTools: string[];
   FilePathKeys: string[];
 }
@@ -63,6 +70,7 @@ export const DEFAULT_HARNESS_TOOL_MANIFEST: HarnessToolManifest = {
   harnesses: {
     "claude-code": {
       WriteTools: ["Write", "Edit", "MultiEdit", "NotebookEdit"],
+      ReadTools: ["Read"],
       BashTools: ["Bash"],
       FilePathKeys: [
         "tool_input.file_path",
@@ -73,6 +81,7 @@ export const DEFAULT_HARNESS_TOOL_MANIFEST: HarnessToolManifest = {
     },
     opencode: {
       WriteTools: ["write", "edit", "patch", "multiedit"],
+      ReadTools: ["read"],
       BashTools: ["bash", "shell"],
       FilePathKeys: [
         "tool_input.filePath",
@@ -88,6 +97,7 @@ export const DEFAULT_HARNESS_TOOL_MANIFEST: HarnessToolManifest = {
     },
     codex: {
       WriteTools: ["apply_patch", "write_file", "edit_file"],
+      ReadTools: ["read_file"],
       BashTools: ["shell", "exec_command", "bash"],
       FilePathKeys: ["path", "file_path", "target_file"],
     },
@@ -99,14 +109,17 @@ export const DEFAULT_HARNESS_TOOL_MANIFEST: HarnessToolManifest = {
         "replace_file_content",
         "multi_replace_file_content",
       ],
+      ReadTools: ["read_file", "view_file", "view_file_outline", "view_code_item"],
       BashTools: ["run_command"],
       FilePathKeys: [
         "Path",
         "TargetFile",
+        "AbsolutePath",
         "path",
         "file_path",
         "tool_input.Path",
         "tool_input.TargetFile",
+        "tool_input.AbsolutePath",
       ],
     },
     cursor: {
@@ -120,6 +133,7 @@ export const DEFAULT_HARNESS_TOOL_MANIFEST: HarnessToolManifest = {
         "apply_patch",
         "Delete",
       ],
+      ReadTools: ["Read", "read_file"],
       BashTools: ["Shell", "Bash", "run_terminal_cmd", "shell"],
       FilePathKeys: [
         "tool_input.file_path",
@@ -269,6 +283,48 @@ const ASD_PROTECTED_CLI_GUIDANCE =
   "Use official `asd` CLI commands instead (`asd plan create|update|sync_from_md|get`, `asd dispatch`, `asd verify`, `asd debate`, `asd handoff`, `asd status`, `asd clean`). If no official `asd` CLI command exists for this operation, IMMEDIATELY HALT and report the blocker to the user.";
 
 /**
+ * Returns true if a file basename represents a protected `.env` secret file
+ * (excludes non-secret templates: `.env.example`, `.env.sample`, `.env.template`).
+ */
+export function isProtectedEnvBasename(basename: string): boolean {
+  const lower = basename.toLowerCase();
+  if (lower === ".env") return true;
+  if (!lower.startsWith(".env.")) return false;
+  return (
+    lower !== ".env.example" &&
+    lower !== ".env.sample" &&
+    lower !== ".env.template"
+  );
+}
+
+/**
+ * Returns true if a file path (or its symlink realpath target, when existing)
+ * points to a protected `.env` secret file.
+ */
+export function isProtectedEnvPath(targetPath: string, rootDir?: string): boolean {
+  if (!targetPath || typeof targetPath !== "string") return false;
+  const checkBasename = (p: string): boolean => {
+    const normalized = p.replaceAll("\\", "/").replace(/\/+$/, "");
+    const segments = normalized.split("/").filter(Boolean);
+    if (segments.length === 0) return false;
+    return isProtectedEnvBasename(segments[segments.length - 1] ?? "");
+  };
+  if (checkBasename(targetPath)) return true;
+  try {
+    const abs = path.isAbsolute(targetPath)
+      ? targetPath
+      : rootDir
+        ? path.resolve(rootDir, targetPath)
+        : path.resolve(targetPath);
+    const real = fs.realpathSync.native(abs);
+    if (checkBasename(real)) return true;
+  } catch {
+    // Non-existent path: lexical basename check above is sufficient
+  }
+  return false;
+}
+
+/**
  * Checks whether a relative path targets protected directories (.git/, .asd/)
  * or secret files (.env, *.pem, *.key, id_rsa). Case-normalized.
  */
@@ -297,8 +353,8 @@ export function checkProtectedPath(relPath: string): ProtectedPathCheckResult {
 
   const basename = (segments[segments.length - 1] ?? "").toLowerCase();
 
-  // 3. .env or .env.*
-  if (basename === ".env" || basename.startsWith(".env.")) {
+  // 3. .env or .env.* (excluding .env.example / .env.sample / .env.template)
+  if (isProtectedEnvBasename(basename)) {
     return {
       protected: true,
       reason: `Protected file: target '${relPath}' is a protected .env file`,
@@ -802,43 +858,306 @@ function isBlockedMainAsdCommand(cmd: string): boolean {
   return false;
 }
 
-function isBlockedMainEnvCommand(cmd: string): boolean {
-  const envFileRegex =
-    /(?:^|[\s"'`=:/\\])\.env(?:\.(?!example\b|sample\b|template\b)[a-z0-9._-]+)?(?:[\s"'`;|&><)]|$)/i;
-  const lower = cmd.toLowerCase();
-  const unquoted = lower.replace(/['"`]/g, "");
-  if (!envFileRegex.test(lower) && !envFileRegex.test(unquoted)) {
+const PROTECTED_ENV_FILE_REGEX =
+  /(?:^|[\s"'`=:/\\])\.env(?:\.(?!(?:example|sample|template)(?:[\s"'`;|&><)]|$))[a-z0-9._-]+)?(?:[\s"'`;|&><)]|$)/i;
+
+const ENV_FILE_PATH_PATTERN =
+  String.raw`['"]?(?:[^\s'"|;&]*[/\\])?\.env(?:\.(?!(?:example|sample|template)(?:['"\s;|]|$))[a-z0-9._-]+)?['"]?`;
+
+/**
+ * Returns true if a single shell segment performs a safe runtime-only load of a `.env` file
+ * (e.g., `source .env`, `. .env`, `node --env-file=.env app.js`, `dotenv -e .env -- npm test`,
+ * `dotenvx run -f .env -- ...`, `env-cmd -f .env ...`, `docker compose --env-file .env up`)
+ * without directly inspecting, searching, or modifying the file.
+ */
+function isSafeRuntimeEnvLoadSegment(seg: string): boolean {
+  const trimmed = seg.trim();
+  if (!trimmed) return false;
+
+  // Reject command substitutions which could hide `cat .env` or exfiltration
+  if (trimmed.includes("$(") || trimmed.includes("`")) {
     return false;
   }
 
-  // Always block shell redirection targeting .env
+  // Reject any direct file inspection, searching, or mutation commands
   if (
-    /(?:>>|(?<![2&])>(?!&))\s*['"]?(?:[^\s'"]*[/\\])?\.env(?:\.(?!example\b|sample\b|template\b)[a-z0-9._-]+)?(?:['"\s;|]|$)/i.test(
+    /\b(?:cat|type|get-content|gc|head|tail|more|less|bat|nl|od|xxd|hexdump|strings|base64|grep|egrep|fgrep|rg|ripgrep|ag|ack|awk|gawk|sed|cut|sort|uniq|diff|cmp|comm|tr|wc|select-string|sls|findstr|jq|yq|rm|rmdir|del|erase|mv|move|cp|copy|ren|rename|chmod|chown|touch|truncate|remove-item|move-item|copy-item|new-item|rename-item|set-content|add-content|out-file|tee-object|tee)\b/i.test(
+      trimmed
+    ) ||
+    hasInlineRuntimeFileWrite(trimmed)
+  ) {
+    return false;
+  }
+
+  // Pattern 1: POSIX `source .env` / `. .env` (exact clean path, rejects quote-split tricks like `source "."env`)
+  const sourceRegex = new RegExp(
+    `^(?:builtin\\s+)?(?:source|\\.)\\s+${ENV_FILE_PATH_PATTERN}\\s*$`,
+    "i"
+  );
+  if (sourceRegex.test(trimmed)) {
+    return true;
+  }
+
+  // Strip recognized runtime env-file flags and verify no other `.env` references remain
+  let remainder = trimmed;
+  let matchedLoader = false;
+
+  // Pattern 2: `--env-file=.env`, `--env-file .env`, `--env-file-if-exists=.env` (node, bun, deno, tsx, docker, uv, uvicorn, pytest, etc.)
+  const envFileFlagRegex = new RegExp(
+    `(?:^|\\s)--env-file(?:-if-exists)?(?:=|\\s+)${ENV_FILE_PATH_PATTERN}(?=\\s|$)`,
+    "gi"
+  );
+  if (envFileFlagRegex.test(remainder)) {
+    matchedLoader = true;
+    remainder = remainder.replace(envFileFlagRegex, " ");
+  }
+
+  // Pattern 3: Dedicated env-runner CLIs (`dotenv -e .env`, `dotenv-cli -e .env`, `dotenvx run -f .env`,
+  // `env-cmd -f .env`, `godotenv -f .env`, `foreman/honcho/overmind ... -e .env`)
+  const runnerPrefix = String.raw`^(?:(?:npx|pnpm\s+exec|pnpm\s+dlx|yarn(?:\s+dlx)?|bunx)\s+)?`;
+  if (new RegExp(`${runnerPrefix}(?:dotenv|dotenv-cli)\\b`, "i").test(trimmed)) {
+    const dotenvArgRegex = new RegExp(
+      `(?:^|\\s)(?:-e|--env)(?:=|\\s+)${ENV_FILE_PATH_PATTERN}(?=\\s|$)`,
+      "gi"
+    );
+    if (dotenvArgRegex.test(remainder)) {
+      matchedLoader = true;
+      remainder = remainder.replace(dotenvArgRegex, " ");
+    }
+  } else if (new RegExp(`${runnerPrefix}dotenvx\\s+run\\b`, "i").test(trimmed)) {
+    const dotenvxArgRegex = new RegExp(
+      `(?:^|\\s)(?:-f|--env-file)(?:=|\\s+)${ENV_FILE_PATH_PATTERN}(?=\\s|$)`,
+      "gi"
+    );
+    if (dotenvxArgRegex.test(remainder)) {
+      matchedLoader = true;
+      remainder = remainder.replace(dotenvxArgRegex, " ");
+    }
+  } else if (new RegExp(`${runnerPrefix}(?:env-cmd|godotenv)\\b`, "i").test(trimmed)) {
+    const envCmdArgRegex = new RegExp(
+      `(?:^|\\s)(?:-f|--file)(?:=|\\s+)${ENV_FILE_PATH_PATTERN}(?=\\s|$)`,
+      "gi"
+    );
+    if (envCmdArgRegex.test(remainder)) {
+      matchedLoader = true;
+      remainder = remainder.replace(envCmdArgRegex, " ");
+    }
+  } else if (/^(?:foreman|honcho|overmind)\b/i.test(trimmed)) {
+    const procfileEnvArgRegex = new RegExp(
+      `(?:^|\\s)(?:-e|--env)(?:=|\\s+)${ENV_FILE_PATH_PATTERN}(?=\\s|$)`,
+      "gi"
+    );
+    if (procfileEnvArgRegex.test(remainder)) {
+      matchedLoader = true;
+      remainder = remainder.replace(procfileEnvArgRegex, " ");
+    }
+  }
+
+  if (!matchedLoader) {
+    return false;
+  }
+
+  // Ensure no leftover `.env` path tokens exist outside the recognized loader flag(s)
+  const remLower = remainder.toLowerCase();
+  const remUnquoted = remLower.replace(/['"`]/g, "");
+  if (PROTECTED_ENV_FILE_REGEX.test(remLower) || PROTECTED_ENV_FILE_REGEX.test(remUnquoted)) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Detects attempts to print, dump, or inspect loaded environment variables
+ * when paired with a runtime `.env` loader (e.g. `source .env && env`,
+ * `source .env && echo $API_KEY`, `node --env-file=.env -e "console.log(process.env)"`,
+ * `dotenv -e .env -- printenv`).
+ */
+function hasEnvExfiltrationAfterLoad(cmd: string): boolean {
+  // Block standalone env-dumping commands (`env`, `printenv`, `export -p`, `declare -p/-x`, bare `set`, PowerShell `env:`)
+  if (
+    /(?:^|[;&|]\s*|--\s+)(?:command\s+|exec\s+)?(?:env|printenv)(?=\s|$|[;&|])/i.test(cmd) ||
+    /\bexport\s+-p\b/i.test(cmd) ||
+    /\bdeclare\s+-[a-z]*[px]/i.test(cmd) ||
+    /(?:^|[;&|]\s*|--\s+)set\s*(?:$|[;&|])/i.test(cmd) ||
+    /\b(?:get-childitem|gci|dir|ls|get-item|gi)\s+env:/i.test(cmd) ||
+    /\$env:/i.test(cmd)
+  ) {
+    return true;
+  }
+
+  // Block printing shell variables (`echo $KEY`, `printf ... $KEY`, `Write-Output $KEY`)
+  if (/\b(?:echo|printf|write-output|write-host)\b[^;|&]*\$/i.test(cmd)) {
+    return true;
+  }
+
+  // Block runtime environment map inspection expressions
+  if (
+    /\b(?:process\.env|os\.environ|os\.getenv|deno\.env|bun\.env|import\.meta\.env|system\.getenv|\$_env)\b/i.test(
+      cmd
+    ) ||
+    /\benv\s*\[/i.test(cmd)
+  ) {
+    return true;
+  }
+
+  // Block inline eval/script flags on interpreters when `.env` is loaded (prevents obfuscated secret dumps)
+  // Scoped to interpreter options before the script path so app flags like `node --env-file=.env server.js -p 3000` still pass.
+  if (
+    /(?:^|[;&|]\s*|--\s+)(?:(?:npx|pnpm\s+exec|yarn|bunx)\s+)?(?:node|bun|deno|tsx)(?:\s+--?[a-z0-9-]+(?:=\S+|\s+(?!--?(?:e|eval|p|print)\b)\S+)?)*\s+(?:-e|--eval|-p|--print)\b/i.test(
+      cmd
+    ) ||
+    /(?:^|[;&|]\s*|--\s+)(?:python|python3|py|ruby|perl|php|bash|sh|zsh|cmd|powershell|pwsh)(?:\s+--?[a-z0-9-]+(?:=\S+)?)*\s+(?:-e|--eval|-c|-command|\/c)\b/i.test(
       cmd
     )
   ) {
     return true;
   }
 
-  const segments = cmd.split(/\s*(?:&&|\|\||;|\|)\s*/);
+  return false;
+}
+
+/**
+ * Returns true if a single shell segment only checks whether a `.env` file exists
+ * or inspects filesystem metadata (e.g., `Test-Path .env`, `ls -la .env`, `dir .env`,
+ * `stat .env`, `test -f .env`, `[ -f .env ]`, `[[ -f .env ]]`, `Get-Item .env`)
+ * without reading, printing, or modifying the file contents.
+ */
+function isSafeEnvExistenceCheckSegment(seg: string): boolean {
+  const trimmed = seg.trim();
+  if (!trimmed) return false;
+  if (trimmed.includes("$(") || trimmed.includes("`")) return false;
+
+  if (
+    /\b(?:cat|type|get-content|gc|head|tail|more|less|bat|nl|od|xxd|hexdump|strings|base64|grep|egrep|fgrep|rg|ripgrep|ag|ack|awk|gawk|sed|cut|sort|uniq|diff|cmp|comm|tr|wc|select-string|sls|findstr|jq|yq|rm|rmdir|del|erase|mv|move|cp|copy|ren|rename|chmod|chown|touch|truncate|remove-item|move-item|copy-item|new-item|rename-item|set-content|add-content|out-file|tee-object|tee)\b/i.test(
+      trimmed
+    ) ||
+    hasInlineRuntimeFileWrite(trimmed)
+  ) {
+    return false;
+  }
+
+  const core = trimmed
+    .replace(/^(?:if|elif)\s+/i, "")
+    .replace(/^!\s*/, "")
+    .replace(/^\(\s*/, "")
+    .replace(/\s*\)$/, "")
+    .trim();
+
+  // 1. PowerShell existence/metadata checks (Test-Path, Get-Item, Get-ChildItem)
+  const psCheckRegex = new RegExp(
+    `^(?:test-path|get-item|gi|get-childitem|gci)(?:\\s+-[a-z0-9-]+(?:\\s+(?:leaf|container|any))?)*\\s+${ENV_FILE_PATH_PATTERN}\\s*$`,
+    "i"
+  );
+  if (psCheckRegex.test(core)) return true;
+
+  // 2. POSIX test / [ -f .env ] / [[ -f .env ]]
+  const posixTestRegex = new RegExp(
+    `^(?:test\\s+-[efrsL]\\s+${ENV_FILE_PATH_PATTERN}|\\[\\[?\\s+-[efrsL]\\s+${ENV_FILE_PATH_PATTERN}\\s+\\]\\]?)\\s*$`,
+    "i"
+  );
+  if (posixTestRegex.test(core)) return true;
+
+  // 3. ls / dir / stat (existence & metadata listing)
+  const listStatRegex = new RegExp(
+    `^(?:ls|dir|stat)(?:\\s+-[a-z0-9-]+)*\\s+${ENV_FILE_PATH_PATTERN}\\s*$`,
+    "i"
+  );
+  if (listStatRegex.test(core)) return true;
+
+  // 4. Windows cmd `if exist .env` (with optional benign literal echo)
+  const cmdExistRegex = new RegExp(
+    `^(?:not\\s+)?exist\\s+${ENV_FILE_PATH_PATTERN}(?:\\s+echo\\b[^$]*)?\\s*$`,
+    "i"
+  );
+  if (cmdExistRegex.test(core)) return true;
+
+  return false;
+}
+
+/**
+ * Blocks piping a `.env` existence/metadata listing into a content reader or mutator
+ * (e.g., `Get-Item .env | Get-Content`, `ls .env | xargs cat`).
+ */
+function hasPipeIntoEnvReaderOrMutator(cmd: string): boolean {
+  return (
+    /\|\s*(?:xargs|foreach-object|foreach|cat|type|get-content|gc|head|tail|more|less|bat|grep|egrep|fgrep|rg|select-string|sls|awk|sed|strings|base64|rm|del|remove-item|mv|move-item|cp|copy-item|set-content|add-content|out-file|tee-object|tee)\b/i.test(
+      cmd
+    ) || /\|\s*%(?:\s|$|\{)/.test(cmd)
+  );
+}
+
+/**
+ * Evaluates whether a shell command's `.env` reference should be blocked.
+ * - Direct inspection (cat/grep/head/etc.) and mutation (>/rm/cp/sed -i/etc.) are ALWAYS blocked.
+ * - Existence/metadata checks (`Test-Path .env`, `ls .env`, `stat .env`, `[ -f .env ]`) are ALLOWED
+ *   when not piped into a content reader or mutator.
+ * - Runtime execution loading (`source .env && npm test`, `node --env-file=.env app.js`,
+ *   `dotenv -e .env -- ...`, `docker compose --env-file .env up`) is ALLOWED for both
+ *   main sessions and subagents, provided the command does not dump/exfiltrate env vars.
+ */
+function stripBenignEnvExclusions(cmd: string): string {
+  return cmd
+    .replace(/--exclude\s*=\s*['"]?[^'"\s]*\.env[^'"\s]*['"]?/gi, " ")
+    .replace(/(?:-g|--glob)\s*=?[\s'"]*![^'"\s]*\.env[^'"\s]*['"]?/gi, " ")
+    .replace(/(?:-not|!)\s+-(?:name|path)\s+['"]?[^'"\s]*\.env[^'"\s]*['"]?/gi, " ")
+    .replace(/\/xf(?:\s+['"]?[^'"\s;|&/]*\.env[^'"\s;|&/]*['"]?)+/gi, " ");
+}
+
+function isBlockedEnvBashCommand(cmd: string, isSubagent: boolean): boolean {
+  const sanitized = stripBenignEnvExclusions(cmd);
+  const lower = sanitized.toLowerCase();
+  const unquoted = lower.replace(/['"`]/g, "");
+  if (!PROTECTED_ENV_FILE_REGEX.test(lower) && !PROTECTED_ENV_FILE_REGEX.test(unquoted)) {
+    return false;
+  }
+
+  // Always block shell redirection targeting .env (including quote-split forms)
+  const envRedirectRegex = new RegExp(
+    `(?:>>|(?<![2&])>(?!&))\\s*${ENV_FILE_PATH_PATTERN}(?:[\\s;|]|$)`,
+    "i"
+  );
+  if (envRedirectRegex.test(sanitized) || envRedirectRegex.test(unquoted)) {
+    return true;
+  }
+
+  let hasRuntimeEnvLoad = false;
+  let hasEnvExistenceCheck = false;
+  const segments = sanitized.split(/\s*(?:&&|\|\||;|\|)\s*/);
   for (const seg of segments) {
     if (!seg.trim()) continue;
     const segLower = seg.toLowerCase();
     const segUnquoted = segLower.replace(/['"`]/g, "");
-    if (!envFileRegex.test(segLower) && !envFileRegex.test(segUnquoted)) continue;
-    if (isOfficialAsdOrCommitMetadataSegment(seg)) continue;
-
     if (
-      /\b(?:cat|type|get-content|gc|head|tail|more|less|source|rm|rmdir|del|erase|mv|move|cp|copy|ren|rename|remove-item|move-item|copy-item|new-item|rename-item|set-content|add-content|out-file|tee-object|tee|truncate)\b/i.test(
-        seg
-      ) ||
-      /(?:^|\s)\.\s+['"]?[^\s'"]*\.env\b/i.test(seg) ||
-      /\bnode\s+--env-file/i.test(seg) ||
-      /\bsed\s+-i\b/i.test(seg) ||
-      hasInlineRuntimeFileWrite(seg)
+      !PROTECTED_ENV_FILE_REGEX.test(segLower) &&
+      !PROTECTED_ENV_FILE_REGEX.test(segUnquoted)
     ) {
-      return true;
+      continue;
     }
+    if (!isSubagent && isOfficialAsdOrCommitMetadataSegment(seg)) {
+      continue;
+    }
+
+    if (isSafeRuntimeEnvLoadSegment(seg)) {
+      hasRuntimeEnvLoad = true;
+      continue;
+    }
+
+    if (isSafeEnvExistenceCheckSegment(seg)) {
+      hasEnvExistenceCheck = true;
+      continue;
+    }
+
+    // Any other `.env` reference (direct inspection, mutation, quote-split bypass, etc.) is blocked
+    return true;
+  }
+
+  if (hasEnvExistenceCheck && hasPipeIntoEnvReaderOrMutator(cmd)) {
+    return true;
+  }
+
+  if (hasRuntimeEnvLoad && hasEnvExfiltrationAfterLoad(cmd)) {
+    return true;
   }
 
   return false;
@@ -1142,13 +1461,11 @@ export function evaluatePreToolUse(
           ),
         };
       }
-      const envFileRegex =
-        /(?:^|[\s"'`=:/\\])\.env(?:\.(?!example\b|sample\b|template\b)[a-z0-9._-]+)?(?:[\s"'`;|&><)]|$)/i;
-      if (envFileRegex.test(cmdLower) || envFileRegex.test(cmdUnquoted)) {
+      if (isBlockedEnvBashCommand(cmd, true)) {
         return {
           allowed: false,
           reason: formatPolicyDenyReason(
-            "Bash command blocked for subagent: targets protected .env file"
+            `${ENV_POLICY_DENY_PREFIX} Bash command blocked for subagent: direct reading, printing, exfiltration, or modifying of protected .env file is forbidden. ${ENV_POLICY_GUIDANCE}`
           ),
         };
       }
@@ -1188,11 +1505,11 @@ export function evaluatePreToolUse(
           ),
         };
       }
-      if (isBlockedMainEnvCommand(cmd)) {
+      if (isBlockedEnvBashCommand(cmd, false)) {
         return {
           allowed: false,
           reason: formatPolicyDenyReason(
-            "Bash command blocked: direct shell access/mutation of protected .env file is forbidden"
+            `${ENV_POLICY_DENY_PREFIX} Bash command blocked: direct reading, printing, exfiltration, or modifying of protected .env file is forbidden. ${ENV_POLICY_GUIDANCE}`
           ),
         };
       }
@@ -1201,7 +1518,42 @@ export function evaluatePreToolUse(
     return { allowed: true };
   }
 
-  // 3. Check if tool is WriteTool
+  // 3. Check if tool is ReadTool (block direct inspection of protected .env files)
+  const isReadTool = harnessTools
+    ? (harnessTools.ReadTools ?? []).some(
+        (rt) => rt.toLowerCase() === toolName.toLowerCase()
+      )
+    : Object.values(manifestConfig.harnesses).some((h) =>
+        (h.ReadTools ?? []).some(
+          (rt) => rt.toLowerCase() === toolName.toLowerCase()
+        )
+      );
+
+  if (isReadTool) {
+    const filePathKeys = harnessTools
+      ? harnessTools.FilePathKeys
+      : Array.from(
+          new Set(
+            Object.values(manifestConfig.harnesses).flatMap(
+              (h) => h.FilePathKeys
+            )
+          )
+        );
+    const targetPaths = extractFilePaths(payload, filePathKeys);
+    for (const targetPath of targetPaths) {
+      if (isProtectedEnvPath(targetPath, rootDir)) {
+        return {
+          allowed: false,
+          reason: formatPolicyDenyReason(
+            `${ENV_POLICY_DENY_PREFIX} Direct reading of protected .env file '${targetPath}' is blocked to keep secret values out of agent context. ${ENV_POLICY_GUIDANCE}`
+          ),
+        };
+      }
+    }
+    return { allowed: true };
+  }
+
+  // 4. Check if tool is WriteTool
   const isWriteTool = harnessTools
     ? harnessTools.WriteTools.some(
         (wt) => wt.toLowerCase() === toolName.toLowerCase()

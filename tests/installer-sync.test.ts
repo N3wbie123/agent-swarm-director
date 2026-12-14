@@ -128,7 +128,7 @@ describe("Installer & Sync Engine", () => {
       assert.ok(settings.hooks?.Stop?.length > 0);
       assert.equal(
         settings.hooks.PreToolUse[0].matcher,
-        "Write|Edit|MultiEdit|NotebookEdit|Bash"
+        "Read|Write|Edit|MultiEdit|NotebookEdit|Bash"
       );
       assert.equal(settings.hooks.PreToolUse[0].hooks[0].type, "command");
       assert.ok(settings.hooks.PreToolUse[0].hooks[0].command.includes("hook pre-tool-use"));
@@ -262,7 +262,7 @@ describe("Installer & Sync Engine", () => {
       assert.ok(tracker.PreToolUse?.length > 0);
       assert.equal(
         tracker.PreToolUse[0].matcher,
-        "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|invoke_subagent"
+        "read_file|view_file|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|invoke_subagent"
       );
       assert.ok(tracker.Stop?.length > 0);
 

@@ -1589,7 +1589,7 @@ export async function syncHarnessConfigs(
           PreToolUse: [
             {
               matcher:
-                "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|invoke_subagent",
+                "read_file|view_file|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|invoke_subagent",
               hooks: [
                 {
                   type: "command",

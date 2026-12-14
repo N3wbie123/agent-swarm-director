@@ -65,7 +65,7 @@ export function isAsdManagedClaudeHook(entry: unknown): boolean {
 }
 
 export const CLAUDE_PRE_TOOL_USE_MATCHER =
-  "Write|Edit|MultiEdit|NotebookEdit|Bash" as const;
+  "Read|Write|Edit|MultiEdit|NotebookEdit|Bash" as const;
 
 /**
  * Generates the ASD managed hook configuration entries for Claude Code
