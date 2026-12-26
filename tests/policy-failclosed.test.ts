@@ -1119,6 +1119,57 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     );
     assert.equal(noTypeRes.allowed, true);
     assert.equal(noTypeRes.overwrite, undefined);
+
+    // 10. asd-* with an explicit modern schema enum value -> honored as-is, no overwrite
+    const heliumRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "asd-worker",
+          Model: "Gemini Helium (Medium)",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(heliumRes.allowed, true);
+    assert.equal(heliumRes.overwrite, undefined);
+
+    // 11. Orchestrator display name variant -> honored as-is, no overwrite
+    const orchestratorRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "asd-planner",
+          Model: "Orchestrator (Neon)",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(orchestratorRes.allowed, true);
+    assert.equal(orchestratorRes.overwrite, undefined);
+
+    // 12. asd-* with a value outside the runtime schema enum -> still routed to the configured tier
+    const invalidModelRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "asd-worker",
+          Model: "gemini-99-totally-unknown-xhigh",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(invalidModelRes.allowed, true);
+    assert.deepEqual(invalidModelRes.overwrite, { Model: "flash" });
   });
 
   test("all .asd/ Write and Bash denials include actionable official asd CLI guidance and IMMEDIATELY HALT fallback without MCP mentions", () => {

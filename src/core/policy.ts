@@ -35,6 +35,21 @@ import { ASD_VERSION, type SubagentSessionMeta } from "./types.ts";
 export const POLICY_DENY_PREFIX =
   "[ASD Policy Guard — DO NOT bypass via shell/python/powershell]" as const;
 
+/**
+ * Modern Antigravity `invoke_subagent` Model enum values (model+effort display
+ * names, verified against the runtime tool schema via `agy` introspection):
+ *   inherit | flash_lite | flash | pro           (legacy aliases)
+ *   Gemini Neon (XHigh|High|Medium|Low)
+ *   Gemini Carbon (High|Medium|Low)              (no XHigh)
+ *   Gemini Helium (XHigh|High|Medium|Low)
+ *   Gemini Hydrogen (XHigh|High|Medium|Low)
+ *   Orchestrator (Neon|Carbon)
+ * Explicitly specified schema-valid values are honored as-is for asd-* agents
+ * (never overwritten); only omitted/inherit/invalid values get routed.
+ */
+const ANTIGRAVITY_MODEL_ENUM_RE =
+  /^(?:gemini (?:neon|carbon|helium|hydrogen) \((?:xhigh|high|medium|low)\)|orchestrator \((?:neon|carbon)\))$/;
+
 export const ENV_POLICY_DENY_PREFIX =
   "[ASD Policy Guard — .env Secret Protection]" as const;
 
@@ -1384,7 +1399,10 @@ export function evaluatePreToolUse(
           : "";
 
     const isExplicitValidTier =
-      rawModel === "flash_lite" || rawModel === "flash" || rawModel === "pro";
+      rawModel === "flash_lite" ||
+      rawModel === "flash" ||
+      rawModel === "pro" ||
+      ANTIGRAVITY_MODEL_ENUM_RE.test(rawModel.toLowerCase().replace(/\s+/g, " "));
 
     if (!isExplicitValidTier) {
       let targetTier: string;
