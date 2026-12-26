@@ -960,9 +960,12 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.equal(extAsdRes.allowed, false);
   });
 
-  test("Antigravity invoke_subagent overwrites 'inherit' or raw Gemini model strings with role-appropriate tier", () => {
+  test("Antigravity invoke_subagent overwrites 'inherit' or raw Gemini model strings with role-appropriate tier (asd-* only)", () => {
     const rootDir = makeTmpDir();
-    const env = { ASD_PROJECT_ROOT: rootDir };
+    // Isolate from the developer's real ~/.asd/routing.jsonc: resolve tiers
+    // deterministically against the shipped preset via a sandbox home dir.
+    const sandboxHome = makeTmpDir("asd-policy-home-");
+    const env = { ASD_PROJECT_ROOT: rootDir, ASD_HOME_DIR: sandboxHome };
 
     // 1. asd-scout with Model: "inherit" -> overwrite: { Model: "flash_lite" }
     const scoutRes = evaluatePreToolUse(
@@ -982,7 +985,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.equal(scoutRes.allowed, true);
     assert.deepEqual(scoutRes.overwrite, { Model: "flash_lite" });
 
-    // 2. explore with omitted Model -> overwrite: { Model: "flash_lite" }
+    // 2. Non-ASD TypeName (harness-native "explore") with omitted Model -> pass-through, no overwrite
     const exploreRes = evaluatePreToolUse(
       {
         harness: "antigravity",
@@ -997,7 +1000,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       env
     );
     assert.equal(exploreRes.allowed, true);
-    assert.deepEqual(exploreRes.overwrite, { Model: "flash_lite" });
+    assert.equal(exploreRes.overwrite, undefined);
 
     // 3. asd-worker with Model: "inherit" -> overwrite: { Model: "flash" }
     const workerRes = evaluatePreToolUse(
@@ -1016,13 +1019,13 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.equal(workerRes.allowed, true);
     assert.deepEqual(workerRes.overwrite, { Model: "flash" });
 
-    // 4. asd-architect with Model: "inherit" -> overwrite: { Model: "pro" }
-    const archRes = evaluatePreToolUse(
+    // 4. asd-planner with Model: "inherit" -> overwrite: { Model: "pro" }
+    const plannerRes = evaluatePreToolUse(
       {
         harness: "antigravity",
         tool_name: "invoke_subagent",
         tool_input: {
-          TypeName: "asd-architect",
+          TypeName: "asd-planner",
           Model: "inherit",
         },
         projectRoot: rootDir,
@@ -1030,8 +1033,8 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       DEFAULT_HARNESS_TOOL_MANIFEST,
       env
     );
-    assert.equal(archRes.allowed, true);
-    assert.deepEqual(archRes.overwrite, { Model: "pro" });
+    assert.equal(plannerRes.allowed, true);
+    assert.deepEqual(plannerRes.overwrite, { Model: "pro" });
 
     // 5. Explicit valid tier ("flash") -> no overwrite needed
     const explicitRes = evaluatePreToolUse(
@@ -1049,6 +1052,73 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     );
     assert.equal(explicitRes.allowed, true);
     assert.equal(explicitRes.overwrite, undefined);
+
+    // 6. Unregistered asd-* TypeName -> routed to the harness defaultModel ("flash")
+    const unknownAsdRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "asd-regression-verifier",
+          Model: "inherit",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(unknownAsdRes.allowed, true);
+    assert.deepEqual(unknownAsdRes.overwrite, { Model: "flash" });
+
+    // 7. User-defined custom agent ("cad-builder") with omitted Model -> pass-through, no overwrite
+    const customRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "cad-builder",
+          Prompt: "Design CAD",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(customRes.allowed, true);
+    assert.equal(customRes.overwrite, undefined);
+
+    // 8. Builtin "self" TypeName with raw model string -> pass-through, no overwrite
+    const selfRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "self",
+          Model: "gemini-4-neon-xhigh",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(selfRes.allowed, true);
+    assert.equal(selfRes.overwrite, undefined);
+
+    // 9. Missing TypeName entirely -> pass-through, no overwrite
+    const noTypeRes = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          Prompt: "Generic subagent call",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(noTypeRes.allowed, true);
+    assert.equal(noTypeRes.overwrite, undefined);
   });
 
   test("all .asd/ Write and Bash denials include actionable official asd CLI guidance and IMMEDIATELY HALT fallback without MCP mentions", () => {

@@ -1082,7 +1082,7 @@ describe("ASD CLI (src/cli/index.ts)", () => {
           {
             id: "T-2",
             title: "Alias Schema Task",
-            agent: "builder",
+            agent: "worker",
             turn: 2,
             track: "LIGHT",
             allowedFiles: ["alias.txt"],

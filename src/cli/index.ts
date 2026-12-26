@@ -2090,6 +2090,27 @@ export async function main(
               decision.overwrite &&
               Object.keys(decision.overwrite).length > 0
             ) {
+              // Best-effort audit line (stderr keeps stdout JSON protocol intact).
+              const ovPayload = payload as PreToolUsePayload;
+              const ovInput = (ovPayload.tool_input ??
+                ovPayload.input ??
+                (typeof ovPayload.toolCall === "object" && ovPayload.toolCall !== null
+                  ? (ovPayload.toolCall as Record<string, unknown>).args
+                  : undefined) ??
+                {}) as Record<string, unknown>;
+              const ovTypeName =
+                typeof ovInput.TypeName === "string"
+                  ? ovInput.TypeName
+                  : typeof ovInput.typeName === "string"
+                    ? ovInput.typeName
+                    : typeof ovInput.Role === "string"
+                      ? ovInput.Role
+                      : typeof ovInput.role === "string"
+                        ? ovInput.role
+                        : "";
+              process.stderr.write(
+                `[asd] invoke_subagent model overwrite: TypeName="${ovTypeName}" -> ${JSON.stringify(decision.overwrite)}\n`
+              );
               process.stdout.write(
                 JSON.stringify({
                   decision: "allow",

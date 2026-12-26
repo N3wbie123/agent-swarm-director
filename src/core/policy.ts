@@ -1349,7 +1349,9 @@ export function evaluatePreToolUse(
     activeEnv.ASD_PROJECT_ROOT ??
     process.cwd();
 
-  // 1b. Antigravity invoke_subagent Model tier enforcement (overwrite "inherit" or raw model strings)
+  // 1b. Antigravity invoke_subagent Model tier enforcement (asd-* agents only).
+  //     Non-ASD TypeNames (user-defined agents, builtin "self", harness-native
+  //     agents) pass through untouched — ASD never rewrites foreign agent models.
   if (toolName.toLowerCase() === "invoke_subagent") {
     const inputObj = (payload.tool_input ??
       payload.input ??
@@ -1357,13 +1359,6 @@ export function evaluatePreToolUse(
         ? (payload.toolCall as Record<string, unknown>).args
         : undefined) ??
       payload) as Record<string, unknown>;
-
-    const rawModel =
-      typeof inputObj.Model === "string"
-        ? inputObj.Model.trim()
-        : typeof inputObj.model === "string"
-          ? inputObj.model.trim()
-          : "";
 
     const rawTypeName =
       typeof inputObj.TypeName === "string"
@@ -1375,6 +1370,18 @@ export function evaluatePreToolUse(
             : typeof inputObj.role === "string"
               ? inputObj.role.trim()
               : "";
+
+    // Scope gate: only ASD-managed agents (asd-* prefix) are routed/overwritten.
+    if (!/^asd-/i.test(rawTypeName)) {
+      return { allowed: true };
+    }
+
+    const rawModel =
+      typeof inputObj.Model === "string"
+        ? inputObj.Model.trim()
+        : typeof inputObj.model === "string"
+          ? inputObj.model.trim()
+          : "";
 
     const isExplicitValidTier =
       rawModel === "flash_lite" || rawModel === "flash" || rawModel === "pro";

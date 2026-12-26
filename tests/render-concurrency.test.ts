@@ -95,11 +95,11 @@ test("parsePlanMd: parses inline format, derives turn from heading & prefix, ext
 - [ ] **T1.1** [Track: LIGHT | Role: worker | Cat: general | Diff: medium]: SQLite 드라이버 구현 (Files: src/db.ts, tests/db.test.ts | Hint: src/db.ts:1-50 BEGIN IMMEDIATE)
   - Acceptance: 모든 트랜잭션은 BEGIN IMMEDIATE 사용
   - DependsOn: T0.1, T0.2
-- [x] **T1.2** [Track: HEAVY | Role: builder | Cat: visual-ui | Diff: high]: 로그인 폼 UI (Files: src/ui/login.tsx)
+- [x] **T1.2** [Track: HEAVY | Role: worker | Cat: visual-ui | Diff: high]: 로그인 폼 UI (Files: src/ui/login.tsx)
   - Acceptance: 반응형 레이아웃 필수
 
 ## Turn 2
-- [~] **T2.1** [Track: LIGHT | Role: verifier | Cat: writing | Diff: low]: 검증 리포트 작성
+- [~] **T2.1** [Track: LIGHT | Role: scout | Cat: writing | Diff: low]: 검증 리포트 작성
 `;
 
   const tasks = parsePlanMd(md);
@@ -135,7 +135,7 @@ test("parsePlanMd: parses inline format, derives turn from heading & prefix, ext
   assert.equal(tasks[2]!.role, "scout");
 });
 
-test("parsePlanMd: tolerates bracketed [Turn: 1 | ... | Files: ...] variant and folds legacy roles", () => {
+test("parsePlanMd: tolerates bracketed [Turn: 1 | ... | Files: ...] variant and passes unknown roles through unchanged", () => {
   const md = `
 - [ ] **T1.1** [Turn: 1 | Track: HEAVY | Role: builder | Cat: design | Diff: critical | Files: src/theme.ts, src/styles.css]: 글로벌 테마 시스템 구축 (Hint: CSS 변수 사용)
   - Acceptance: 다크모드 지원
@@ -146,8 +146,9 @@ test("parsePlanMd: tolerates bracketed [Turn: 1 | ... | Files: ...] variant and 
   assert.equal(tasks[0]!.taskId, "T1.1");
   assert.equal(tasks[0]!.turn, 1);
   assert.equal(tasks[0]!.track, "HEAVY");
-  // Legacy role name "builder" and the removed Cat/Diff fields are folded/ignored.
-  assert.equal(tasks[0]!.role, "worker");
+  // Non-canonical role name "builder" passes through raw (no legacy folding);
+  // the removed Cat/Diff fields are still tolerated and ignored.
+  assert.equal(tasks[0]!.role, "builder");
   assert.deepEqual(tasks[0]!.targetFiles, ["src/theme.ts", "src/styles.css"]);
   assert.equal(tasks[0]!.contextHint, "CSS 변수 사용");
   assert.equal(tasks[0]!.acceptance, "다크모드 지원");
@@ -325,11 +326,11 @@ Session: sync-session-1
 ## Turn 1
 - [x] **T1.1** [Track: LIGHT | Role: worker | Cat: general | Diff: medium]: DB 스키마 완성본 (Files: src/db.ts | Hint: 초기 힌트)
   - Acceptance: 수정된 수용 기준
-- [ ] **T1.2** [Track: HEAVY | Role: builder | Cat: general | Diff: high]: 인증 모듈 강화 (Files: src/auth.ts, src/jwt.ts)
+- [ ] **T1.2** [Track: HEAVY | Role: worker | Cat: general | Diff: high]: 인증 모듈 강화 (Files: src/auth.ts, src/jwt.ts)
   - DependsOn: T1.1
 
 ## Turn 2
-- [ ] **T2.1** [Track: HEAVY | Role: architect | Cat: design | Diff: critical]: 마이크로서비스 연동 (Files: src/gateway.ts)
+- [ ] **T2.1** [Track: HEAVY | Role: planner | Cat: design | Diff: critical]: 마이크로서비스 연동 (Files: src/gateway.ts)
   - Acceptance: 무중단 배포 지원
 `;
 
@@ -360,7 +361,6 @@ Session: sync-session-1
   // T2.1 check (newly added task)
   const t3 = drv.getTask(session.session_id, "T2.1")!;
   assert.equal(t3.turn, 2);
-  // Legacy "architect" role folds onto planner in the single-axis role model.
   assert.equal(t3.role, "planner");
   assert.equal(t3.status, "pending");
   assert.equal(t3.acceptance, "무중단 배포 지원");

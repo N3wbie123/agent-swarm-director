@@ -153,7 +153,7 @@ describe("ASD Task T1.2 Audit & Regression Tests", () => {
         JSON.stringify({
           subSessionId: "sub-with-updated-at",
           mainSessionId: sessionId,
-          role: "architect",
+          role: "planner",
           harness: "codex",
           model: "gpt-5-codex",
           status: "running",

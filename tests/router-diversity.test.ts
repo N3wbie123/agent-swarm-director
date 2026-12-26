@@ -124,28 +124,14 @@ test("Tier 2: every role routes via routingConfig.agents[role]", () => {
   }
 });
 
-test("Tier 2: legacy builder/visual-ui/design aliases fold onto canonical roles", () => {
-  // builder -> worker route
-  const builderRoute = resolveRoute({ role: "builder" }, defaultRouting);
+test("Tier 2: legacy role names are no longer folded — they fall back to agents.worker", () => {
+  // No alias folding: legacy names resolve like any unknown role (worker fallback).
   const workerExpected = defaultRouting.agents["worker"]!;
-  assert.equal(builderRoute.model, workerExpected.model);
-
-  // visual-ui/design -> designer route
-  const visualuiRoute = resolveRoute({ role: "visual-ui" }, defaultRouting);
-  const designerExpected = defaultRouting.agents["designer"]!;
-  assert.equal(visualuiRoute.harness, designerExpected.harness);
-  assert.equal(visualuiRoute.model, designerExpected.model);
-
-  const designRoute = resolveRoute({ role: "design" }, defaultRouting);
-  assert.equal(designRoute.model, designerExpected.model);
-
-  // research/writing -> researcher route
-  const researchRoute = resolveRoute({ role: "research" }, defaultRouting);
-  const researcherExpected = defaultRouting.agents["researcher"]!;
-  assert.equal(researchRoute.model, researcherExpected.model);
-
-  const writingRoute = resolveRoute({ role: "writing" }, defaultRouting);
-  assert.equal(writingRoute.model, researcherExpected.model);
+  for (const legacyRole of ["builder", "visual-ui", "design", "research", "writing", "architect"]) {
+    const route = resolveRoute({ role: legacyRole }, defaultRouting);
+    assert.equal(route.harness, workerExpected.harness, `role ${legacyRole} should fall back to the worker harness`);
+    assert.equal(route.model, workerExpected.model, `role ${legacyRole} should fall back to the worker model`);
+  }
 });
 
 test("Tier 2: unknown / unconfigured roles fall back to agents.worker", () => {
@@ -491,15 +477,16 @@ test("resolveLightSubagentModel: resolves per-harness LIGHT subagent tiers from 
   assert.ok(defaultRouting.lightSubagents, "default-routing.jsonc must include lightSubagents");
   assert.ok(DEFAULT_LIGHT_SUBAGENTS.antigravity);
 
-  // Antigravity roles resolve to native tiers (never raw gemini-3-* or inherit)
+  // Antigravity roles resolve to native tiers (never raw gemini-3-* or inherit);
+  // unknown/legacy names resolve to the harness defaultModel (no alias folding)
   assert.equal(resolveLightSubagentModel("antigravity", "scout", defaultRouting), "flash_lite");
   assert.equal(resolveLightSubagentModel("antigravity", "asd-scout", defaultRouting), "flash_lite");
-  assert.equal(resolveLightSubagentModel("antigravity", "explore", defaultRouting), "flash_lite");
-  assert.equal(resolveLightSubagentModel("antigravity", "research", defaultRouting), "flash_lite");
+  assert.equal(resolveLightSubagentModel("antigravity", "explore", defaultRouting), "flash");
+  assert.equal(resolveLightSubagentModel("antigravity", "research", defaultRouting), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "worker", defaultRouting), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "asd-worker", defaultRouting), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "planner", defaultRouting), "pro");
-  assert.equal(resolveLightSubagentModel("antigravity", "architect", defaultRouting), "pro");
+  assert.equal(resolveLightSubagentModel("antigravity", "architect", defaultRouting), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "critic", defaultRouting), "pro");
   assert.equal(resolveLightSubagentModel("antigravity", "designer", defaultRouting), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "researcher", defaultRouting), "flash_lite");
@@ -521,7 +508,7 @@ test("resolveLightSubagentModel: resolves per-harness LIGHT subagent tiers from 
   assert.equal(resolveLightSubagentModel("antigravity", "worker", legacyCfg), "flash");
   assert.equal(resolveLightSubagentModel("antigravity", "scout", legacyCfg), "flash_lite");
   assert.equal(resolveLightSubagentModel("antigravity", "planner", legacyCfg), "pro");
-  assert.equal(resolveLightSubagentModel("antigravity", "architect", legacyCfg), "pro");
+  assert.equal(resolveLightSubagentModel("antigravity", "architect", legacyCfg), "flash");
 });
 
 test("resolveLightSubagentRoute & resolveNextLightSubagentFallback: supports string, array, and object fallback notations", () => {

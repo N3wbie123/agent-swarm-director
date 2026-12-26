@@ -44,22 +44,6 @@ export const AGENT_ROLES = [
 
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
-const ROLE_ALIASES: Record<string, AgentRole> = {
-  director: "planner",
-  analyst: "planner",
-  architect: "planner",
-  arbiter: "planner",
-  builder: "worker",
-  verifier: "scout",
-  designer: "designer",
-  researcher: "researcher",
-  // Legacy category names fold onto their replacement roles.
-  "visual-ui": "designer",
-  design: "designer",
-  research: "researcher",
-  writing: "researcher",
-};
-
 export function normalizeAgentRole(role?: string | null): AgentRole | undefined {
   if (!role) return undefined;
   const r = role.toLowerCase().trim();
@@ -73,7 +57,8 @@ export function normalizeAgentRole(role?: string | null): AgentRole | undefined 
   ) {
     return r;
   }
-  return ROLE_ALIASES[r];
+  // No legacy alias folding: only the 6 canonical roles are recognized.
+  return undefined;
 }
 
 // ============================================================================

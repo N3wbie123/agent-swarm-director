@@ -292,29 +292,10 @@ export function resolveLightSubagentRoute(
 ): LightSubagentRoute | undefined {
   const rawType = (roleOrTypeName ?? "").trim().toLowerCase();
   const strippedRole = rawType.startsWith("asd-") ? rawType.slice(4) : rawType;
-  let canonicalRole = normalizeAgentRole(strippedRole);
-  if (!canonicalRole) {
-    if (
-      strippedRole === "explore" ||
-      strippedRole === "librarian" ||
-      strippedRole === "multimodal-looker"
-    ) {
-      canonicalRole = "scout";
-    } else if (
-      strippedRole === "oracle" ||
-      strippedRole === "momus" ||
-      strippedRole === "metis" ||
-      strippedRole === "prometheus"
-    ) {
-      canonicalRole = "planner";
-    } else if (strippedRole === "visual-ui" || strippedRole === "design") {
-      canonicalRole = "designer";
-    } else if (strippedRole === "research" || strippedRole === "writing") {
-      canonicalRole = "researcher";
-    } else if (strippedRole) {
-      canonicalRole = "worker";
-    }
-  }
+  // Canonical 6 roles only — no legacy/harness-native alias folding.
+  // Unknown names resolve via explicit lightSubagents config keys, then the
+  // harness defaultModel; they are never silently coerced into a role.
+  const canonicalRole = normalizeAgentRole(strippedRole);
 
   const lightHarnessCfg = routingConfig?.lightSubagents?.[harnessId];
   let resolvedModel: string | undefined;
