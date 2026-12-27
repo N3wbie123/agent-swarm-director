@@ -12,6 +12,13 @@
 //
 // 1. "lightSubagents": Used in LIGHT mode (single-harness internal subagent delegation)
 //    and PreToolUse hook model overwrites to protect weekly model quotas.
+//    For "antigravity", values accept the modern runtime Model enum display
+//    names ("Gemini Neon|Carbon|Helium|Hydrogen (XHigh|High|Medium|Low)",
+//    "Orchestrator (Neon|Carbon)") in any casing — they are canonicalized on
+//    load. The legacy aliases ("inherit" | "flash_lite" | "flash" | "pro")
+//    remain supported as compat fallbacks. Note: Gemini Carbon has no XHigh,
+//    and CLI-style ids ("gemini-4-helium-medium") are NOT valid here (they
+//    belong to the HEAVY "agents" table for `agy --model` spawning).
 // 2. "agents" (or legacy "heavyRouting"): Used in HEAVY mode
 //    (external CLI parallel_spawn & cross-harness blind debate). Routing is role-only;
 //    there is no separate category/difficulty axis.
@@ -23,14 +30,14 @@
   "_asdVersion": "2.7.0",
   "lightSubagents": {
     "antigravity": {
-      "scout": { "model": "flash_lite", "fallbacks": ["flash"] },
-      "worker": { "model": "flash", "fallbacks": ["flash_lite", "pro"] },
-      "planner": { "model": "pro", "fallbacks": ["flash"] },
-      "critic": { "model": "pro", "fallbacks": ["flash"] },
-      "designer": { "model": "flash", "fallbacks": ["pro"] },
-      "researcher": { "model": "flash_lite", "fallbacks": ["flash"] },
-      "defaultModel": "flash",
-      "fallbacks": ["flash_lite"]
+      "scout": { "model": "Gemini Hydrogen (Low)", "fallbacks": ["Gemini Neon (Medium)"] },
+      "worker": { "model": "Gemini Helium (Medium)", "fallbacks": ["Gemini Hydrogen (Low)", "Gemini Carbon (High)"] },
+      "planner": { "model": "Gemini Carbon (High)", "fallbacks": ["Gemini Neon (Medium)"] },
+      "critic": { "model": "Gemini Carbon (High)", "fallbacks": ["Gemini Helium (Medium)"] },
+      "designer": { "model": "Gemini Helium (Medium)", "fallbacks": ["Gemini Carbon (High)"] },
+      "researcher": { "model": "Gemini Hydrogen (Low)", "fallbacks": ["Gemini Neon (Medium)"] },
+      "defaultModel": "Gemini Neon (Medium)",
+      "fallbacks": ["Gemini Hydrogen (Low)"]
     },
     "claude-code": {
       "scout": { "model": "haiku", "fallbacks": ["sonnet"] },

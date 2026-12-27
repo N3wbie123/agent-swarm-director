@@ -236,12 +236,12 @@ describe("Installer & Sync Engine", () => {
         const content = fs.readFileSync(agentFile, "utf8");
         assert.ok(content.includes("mainAgent: false"), `${role} must have mainAgent: false`);
         assert.ok(content.includes("subagent: true"), `${role} must have subagent: true`);
-        if (role === "scout") {
-          assert.ok(content.includes("model: flash_lite"), "scout must use normalized model: flash_lite");
+        if (role === "scout" || role === "researcher") {
+          assert.ok(content.includes("model: Gemini Hydrogen (Low)"), `${role} must use normalized model: Gemini Hydrogen (Low)`);
         } else if (role === "planner" || role === "critic") {
-          assert.ok(content.includes("model: pro"), `${role} must use normalized model: pro`);
+          assert.ok(content.includes("model: Gemini Carbon (High)"), `${role} must use normalized model: Gemini Carbon (High)`);
         } else {
-          assert.ok(content.includes("model: flash"), `${role} must use normalized model: flash`);
+          assert.ok(content.includes("model: Gemini Helium (Medium)"), `${role} must use normalized model: Gemini Helium (Medium)`);
         }
       }
 
@@ -1342,8 +1342,9 @@ describe("Model Discovery Integration on Bootstrap & asd sync", () => {
       assert.equal(routing.agents.researcher.model, "nvidia/deepseek-ai/deepseek-v4.1-flash");
       // Offline Claude Code preserved latest 5.5 mainstream static preset without error
       assert.equal(routing.agents.planner.model, "claude-opus-5-5");
-      // Native Antigravity lightSubagents tiers remained untouched
-      assert.equal(routing.lightSubagents.antigravity.scout.model, "flash_lite");
+      // Native Antigravity lightSubagents tiers and modern Model enum display
+      // names are valid by runtime contract and remained untouched
+      assert.equal(routing.lightSubagents.antigravity.scout.model, "Gemini Hydrogen (Low)");
     } finally {
       removeTempDir(bootHome);
     }

@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { parseJsonc } from "./jsonc.ts";
 import { resolveOpenCodeCapabilityProfile } from "./opencode-profile.ts";
 import { atomicWriteFileSync } from "./render.ts";
-import { inferModelFamily, resolveBinaryOnPath } from "./router.ts";
+import { canonicalizeAntigravityModelEnum, inferModelFamily, resolveBinaryOnPath } from "./router.ts";
 import {
   resolveSpawnCommand,
   type CommandRunner,
@@ -856,7 +856,11 @@ function isModelValidInCatalog(
   const trimmed = model.trim();
   if (!trimmed) return true;
   if (isLightSubagentSlot && harness === "antigravity") {
-    return ANTIGRAVITY_NATIVE_TIERS.has(trimmed.toLowerCase());
+    if (ANTIGRAVITY_NATIVE_TIERS.has(trimmed.toLowerCase())) return true;
+    // Modern runtime Model enum display names ("Gemini Helium (Medium)",
+    // "Orchestrator (Neon)", ...) are valid by runtime contract — same class
+    // as the native tiers, so discovery must never substitute them away.
+    return canonicalizeAntigravityModelEnum(trimmed) !== null;
   }
   if (harness === "claude-code" && CLAUDE_NATIVE_ALIASES.has(trimmed.toLowerCase())) {
     return true;

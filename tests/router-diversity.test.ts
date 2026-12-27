@@ -478,20 +478,21 @@ test("resolveLightSubagentModel: resolves per-harness LIGHT subagent tiers from 
   assert.ok(defaultRouting.lightSubagents, "default-routing.jsonc must include lightSubagents");
   assert.ok(DEFAULT_LIGHT_SUBAGENTS.antigravity);
 
-  // Antigravity roles resolve to native tiers (never raw gemini-3-* or inherit);
-  // unknown/legacy names resolve to the harness defaultModel (no alias folding)
-  assert.equal(resolveLightSubagentModel("antigravity", "scout", defaultRouting), "flash_lite");
-  assert.equal(resolveLightSubagentModel("antigravity", "asd-scout", defaultRouting), "flash_lite");
-  assert.equal(resolveLightSubagentModel("antigravity", "explore", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "research", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "worker", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "asd-worker", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "planner", defaultRouting), "pro");
-  assert.equal(resolveLightSubagentModel("antigravity", "architect", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "critic", defaultRouting), "pro");
-  assert.equal(resolveLightSubagentModel("antigravity", "designer", defaultRouting), "flash");
-  assert.equal(resolveLightSubagentModel("antigravity", "researcher", defaultRouting), "flash_lite");
-  assert.equal(resolveLightSubagentModel("antigravity", "sisyphus-junior", defaultRouting), "flash");
+  // Antigravity roles resolve to the preset's modern Model enum display names
+  // (canonicalized); unknown/legacy names resolve to the harness defaultModel
+  // (no alias folding)
+  assert.equal(resolveLightSubagentModel("antigravity", "scout", defaultRouting), "Gemini Hydrogen (Low)");
+  assert.equal(resolveLightSubagentModel("antigravity", "asd-scout", defaultRouting), "Gemini Hydrogen (Low)");
+  assert.equal(resolveLightSubagentModel("antigravity", "explore", defaultRouting), "Gemini Neon (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "research", defaultRouting), "Gemini Neon (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "worker", defaultRouting), "Gemini Helium (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "asd-worker", defaultRouting), "Gemini Helium (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "planner", defaultRouting), "Gemini Carbon (High)");
+  assert.equal(resolveLightSubagentModel("antigravity", "architect", defaultRouting), "Gemini Neon (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "critic", defaultRouting), "Gemini Carbon (High)");
+  assert.equal(resolveLightSubagentModel("antigravity", "designer", defaultRouting), "Gemini Helium (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "researcher", defaultRouting), "Gemini Hydrogen (Low)");
+  assert.equal(resolveLightSubagentModel("antigravity", "sisyphus-junior", defaultRouting), "Gemini Neon (Medium)");
 
   // Claude Code roles resolve to lightSubagents tiers
   assert.equal(resolveLightSubagentModel("claude-code", "scout", defaultRouting), "haiku");

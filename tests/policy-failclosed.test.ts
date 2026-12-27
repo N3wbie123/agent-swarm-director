@@ -967,7 +967,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     const sandboxHome = makeTmpDir("asd-policy-home-");
     const env = { ASD_PROJECT_ROOT: rootDir, ASD_HOME_DIR: sandboxHome };
 
-    // 1. asd-scout with Model: "inherit" -> overwrite: { Model: "flash_lite" }
+    // 1. asd-scout with Model: "inherit" -> overwrite: { Model: "Gemini Hydrogen (Low)" }
     const scoutRes = evaluatePreToolUse(
       {
         harness: "antigravity",
@@ -983,7 +983,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       env
     );
     assert.equal(scoutRes.allowed, true);
-    assert.deepEqual(scoutRes.overwrite, { Model: "flash_lite" });
+    assert.deepEqual(scoutRes.overwrite, { Model: "Gemini Hydrogen (Low)" });
 
     // 2. Non-ASD TypeName (harness-native "explore") with omitted Model -> pass-through, no overwrite
     const exploreRes = evaluatePreToolUse(
@@ -1002,7 +1002,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.equal(exploreRes.allowed, true);
     assert.equal(exploreRes.overwrite, undefined);
 
-    // 3. asd-worker with Model: "inherit" -> overwrite: { Model: "flash" }
+    // 3. asd-worker with Model: "inherit" -> overwrite: { Model: "Gemini Helium (Medium)" }
     const workerRes = evaluatePreToolUse(
       {
         harness: "antigravity",
@@ -1017,9 +1017,9 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       env
     );
     assert.equal(workerRes.allowed, true);
-    assert.deepEqual(workerRes.overwrite, { Model: "flash" });
+    assert.deepEqual(workerRes.overwrite, { Model: "Gemini Helium (Medium)" });
 
-    // 4. asd-planner with Model: "inherit" -> overwrite: { Model: "pro" }
+    // 4. asd-planner with Model: "inherit" -> overwrite: { Model: "Gemini Carbon (High)" }
     const plannerRes = evaluatePreToolUse(
       {
         harness: "antigravity",
@@ -1034,7 +1034,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       env
     );
     assert.equal(plannerRes.allowed, true);
-    assert.deepEqual(plannerRes.overwrite, { Model: "pro" });
+    assert.deepEqual(plannerRes.overwrite, { Model: "Gemini Carbon (High)" });
 
     // 5. Explicit valid tier ("flash") -> no overwrite needed
     const explicitRes = evaluatePreToolUse(
@@ -1053,7 +1053,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.equal(explicitRes.allowed, true);
     assert.equal(explicitRes.overwrite, undefined);
 
-    // 6. Unregistered asd-* TypeName -> routed to the harness defaultModel ("flash")
+    // 6. Unregistered asd-* TypeName -> routed to the harness defaultModel ("Gemini Neon (Medium)")
     const unknownAsdRes = evaluatePreToolUse(
       {
         harness: "antigravity",
@@ -1068,7 +1068,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       env
     );
     assert.equal(unknownAsdRes.allowed, true);
-    assert.deepEqual(unknownAsdRes.overwrite, { Model: "flash" });
+    assert.deepEqual(unknownAsdRes.overwrite, { Model: "Gemini Neon (Medium)" });
 
     // 7. User-defined custom agent ("cad-builder") with omitted Model -> pass-through, no overwrite
     const customRes = evaluatePreToolUse(
@@ -1169,7 +1169,7 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
       env
     );
     assert.equal(invalidModelRes.allowed, true);
-    assert.deepEqual(invalidModelRes.overwrite, { Model: "flash" });
+    assert.deepEqual(invalidModelRes.overwrite, { Model: "Gemini Helium (Medium)" });
   });
 
   test("asd-* hook routing honors modern Model enum values from routing.jsonc (canonicalized)", () => {
