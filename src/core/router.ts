@@ -132,14 +132,65 @@ export interface DiverseReviewerSelection {
 export type AntigravityModelTier = "inherit" | "flash_lite" | "flash" | "pro";
 
 /**
- * Normalizes any Gemini/Antigravity model string (e.g. "gemini-3-flash-lite",
- * "gemini-3.8-flash", "gemini-3-pro", "inherent", "pro") into one of Antigravity's
- * 4 native subagent model tiers: "inherit" | "flash_lite" | "flash" | "pro".
+ * Modern Antigravity `invoke_subagent` Model enum display names (model+effort
+ * pairs, verified against the runtime tool schema via `agy` introspection):
+ *   Gemini Neon (XHigh|High|Medium|Low)
+ *   Gemini Carbon (High|Medium|Low)              (no XHigh)
+ *   Gemini Helium (XHigh|High|Medium|Low)
+ *   Gemini Hydrogen (XHigh|High|Medium|Low)
+ *   Orchestrator (Neon|Carbon)
+ * These are first-class routing values; the legacy aliases
+ * ("inherit" | "flash_lite" | "flash" | "pro") remain as compat fallbacks.
+ */
+const ANTIGRAVITY_MODEL_ENUM_RE =
+  /^(?:gemini (neon|carbon|helium|hydrogen) \((xhigh|high|medium|low)\)|orchestrator \((neon|carbon)\))$/;
+
+/**
+ * Canonicalizes a modern Antigravity Model enum display name regardless of
+ * input casing/extra whitespace (e.g. "gemini helium (medium)" -> "Gemini
+ * Helium (Medium)"). Returns null when the value is not a runtime enum member.
+ */
+const ANTIGRAVITY_MODEL_ENUM_CAPS: Record<string, string> = {
+  neon: "Neon",
+  carbon: "Carbon",
+  helium: "Helium",
+  hydrogen: "Hydrogen",
+  xhigh: "XHigh",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+
+export function canonicalizeAntigravityModelEnum(value: string): string | null {
+  const match = value
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .match(ANTIGRAVITY_MODEL_ENUM_RE);
+  if (!match) return null;
+  if (match[1]) {
+    const family = match[1];
+    const effort = match[2]!;
+    // Per the runtime schema, Gemini Carbon has no XHigh tier.
+    if (family === "carbon" && effort === "xhigh") return null;
+    return `Gemini ${ANTIGRAVITY_MODEL_ENUM_CAPS[family]!} (${ANTIGRAVITY_MODEL_ENUM_CAPS[effort]!})`;
+  }
+  return `Orchestrator (${ANTIGRAVITY_MODEL_ENUM_CAPS[match[3]!]!})`;
+}
+
+/**
+ * Normalizes any Gemini/Antigravity model string for LIGHT subagent routing:
+ * - Modern Model enum display names ("Gemini Helium (Medium)", "orchestrator
+ *   (neon)", ...) pass through in canonical display casing (first-class).
+ * - Everything else folds onto one of Antigravity's 4 legacy native subagent
+ *   model tiers: "inherit" | "flash_lite" | "flash" | "pro" (compat).
  */
 export function normalizeAntigravityModel(
   model?: string | null
-): AntigravityModelTier {
+): string {
   if (!model) return "inherit";
+  const canonicalModern = canonicalizeAntigravityModelEnum(model);
+  if (canonicalModern) return canonicalModern;
   const m = model.toLowerCase().trim();
   if (
     m === "flash_lite" ||

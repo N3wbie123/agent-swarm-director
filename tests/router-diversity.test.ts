@@ -34,6 +34,7 @@ import type { RoutingConfig } from "../src/core/types.ts";
 import {
   DEFAULT_LIGHT_SUBAGENTS,
   DIVERSITY_DEGRADED_TAG,
+  canonicalizeAntigravityModelEnum,
   detectLiveRuntimeCapabilities,
   escalateTaskRoute,
   inferModelFamily,
@@ -509,6 +510,51 @@ test("resolveLightSubagentModel: resolves per-harness LIGHT subagent tiers from 
   assert.equal(resolveLightSubagentModel("antigravity", "scout", legacyCfg), "flash_lite");
   assert.equal(resolveLightSubagentModel("antigravity", "planner", legacyCfg), "pro");
   assert.equal(resolveLightSubagentModel("antigravity", "architect", legacyCfg), "flash");
+});
+
+test("modern Antigravity Model enum display names are first-class routing values", () => {
+  // Canonicalization: casing/whitespace-insensitive, exact display form out.
+  assert.equal(canonicalizeAntigravityModelEnum("gemini helium (medium)"), "Gemini Helium (Medium)");
+  assert.equal(canonicalizeAntigravityModelEnum("GEMINI  NEON  (XHIGH)"), "Gemini Neon (XHigh)");
+  assert.equal(canonicalizeAntigravityModelEnum("orchestrator (neon)"), "Orchestrator (Neon)");
+  assert.equal(canonicalizeAntigravityModelEnum("gemini carbon (xhigh)"), null); // Carbon has no XHigh
+  assert.equal(canonicalizeAntigravityModelEnum("flash"), null);
+  assert.equal(canonicalizeAntigravityModelEnum("gemini-4-helium-medium"), null); // CLI ids are not hook-enum values
+  assert.equal(canonicalizeAntigravityModelEnum(""), null);
+
+  // normalizeAntigravityModel passes modern values through canonically
+  assert.equal(normalizeAntigravityModel("gemini helium (medium)"), "Gemini Helium (Medium)");
+  assert.equal(normalizeAntigravityModel("Gemini Hydrogen (Low)"), "Gemini Hydrogen (Low)");
+  // ...and still folds legacy strings onto the 4 tiers (compat)
+  assert.equal(normalizeAntigravityModel("gemini-3-pro"), "pro");
+  assert.equal(normalizeAntigravityModel("flash"), "flash");
+
+  // lightSubagents config values accept modern display names (any casing)
+  const modernCfg: RoutingConfig = {
+    _asdVersion: "2.7.0",
+    agents: defaultRouting.agents,
+    lightSubagents: {
+      antigravity: {
+        worker: "gemini helium (medium)",
+        planner: { model: "Orchestrator (Neon)", fallbacks: ["Gemini Hydrogen (Low)", "flash"] },
+        scout: ["GEMINI HYDROGEN (LOW)", "flash_lite"],
+        defaultModel: "gemini neon (medium)",
+      },
+    },
+  };
+  assert.equal(resolveLightSubagentModel("antigravity", "asd-worker", modernCfg), "Gemini Helium (Medium)");
+  assert.equal(resolveLightSubagentModel("antigravity", "asd-planner", modernCfg), "Orchestrator (Neon)");
+  assert.equal(resolveLightSubagentModel("antigravity", "asd-scout", modernCfg), "Gemini Hydrogen (Low)");
+
+  // Fallback chains preserve modern names and step through them in order
+  const plannerRoute = resolveLightSubagentRoute("antigravity", "asd-planner", modernCfg)!;
+  assert.deepEqual(
+    plannerRoute.fallbacks.map((f) => f.model),
+    ["Gemini Hydrogen (Low)", "flash"]
+  );
+
+  // Unregistered asd-* names still fall back to defaultModel (modern form canonicalized)
+  assert.equal(resolveLightSubagentModel("antigravity", "asd-regression-verifier", modernCfg), "Gemini Neon (Medium)");
 });
 
 test("resolveLightSubagentRoute & resolveNextLightSubagentFallback: supports string, array, and object fallback notations", () => {

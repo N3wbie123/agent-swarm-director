@@ -1172,6 +1172,64 @@ describe("Bash .git and .asd boundary regex (P0 Issue 6b)", () => {
     assert.deepEqual(invalidModelRes.overwrite, { Model: "flash" });
   });
 
+  test("asd-* hook routing honors modern Model enum values from routing.jsonc (canonicalized)", () => {
+    const rootDir = makeTmpDir();
+    const sandboxHome = makeTmpDir("asd-policy-home-");
+    const routingDir = path.join(sandboxHome, ".asd");
+    fs.mkdirSync(routingDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(routingDir, "routing.jsonc"),
+      JSON.stringify(
+        {
+          _asdVersion: "2.7.0",
+          lightSubagents: {
+            antigravity: {
+              worker: "gemini helium (medium)",
+              defaultModel: "gemini neon (medium)",
+            },
+          },
+        },
+        null,
+        2
+      )
+    );
+    const env = { ASD_PROJECT_ROOT: rootDir, ASD_HOME_DIR: sandboxHome };
+
+    // asd-worker with omitted Model -> routed to the configured modern enum value (canonical casing)
+    const routed = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "asd-worker",
+          Prompt: "x",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(routed.allowed, true);
+    assert.deepEqual(routed.overwrite, { Model: "Gemini Helium (Medium)" });
+
+    // Unregistered asd-* name -> defaultModel (modern, canonicalized)
+    const fallback = evaluatePreToolUse(
+      {
+        harness: "antigravity",
+        tool_name: "invoke_subagent",
+        tool_input: {
+          TypeName: "asd-regression-verifier",
+          Model: "inherit",
+        },
+        projectRoot: rootDir,
+      },
+      DEFAULT_HARNESS_TOOL_MANIFEST,
+      env
+    );
+    assert.equal(fallback.allowed, true);
+    assert.deepEqual(fallback.overwrite, { Model: "Gemini Neon (Medium)" });
+  });
+
   test("all .asd/ Write and Bash denials include actionable official asd CLI guidance and IMMEDIATELY HALT fallback without MCP mentions", () => {
     const rootDir = makeTmpDir();
     const metaPath = path.join(rootDir, "meta.json");
